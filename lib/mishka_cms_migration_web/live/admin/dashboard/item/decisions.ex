@@ -413,7 +413,9 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Item.Decisions do
 
     socket
     |> assign(reading?: true, stale?: false)
-    |> MishkaGervaz.Messages.start_async(:groups, fn -> MigrationItem.waiting_groups(run, user) end)
+    |> MishkaGervaz.Messages.start_async(:groups, fn ->
+      MigrationItem.waiting_groups(run, user)
+    end)
   end
 
   defp first_read(%{assigns: %{groups: nil}} = socket, true), do: read(socket)
