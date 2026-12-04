@@ -652,10 +652,18 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
 
       assert has_element?(view, ~s|#{@modal} [data-role="import-review"] h3|, "4 of 4: Review")
 
+      submit = ~s|#{@modal} button[type="submit"]|
+
       assert has_element?(
                view,
-               ~s|#{@modal} button[type="submit"][phx-disable-with="Checking the source…"]|,
+               submit <> ~s| [data-role="gervaz-working-idle"]|,
                "Start the dry run"
+             )
+
+      assert has_element?(
+               view,
+               submit <> ~s| [data-role="gervaz-working-busy"]|,
+               "Checking the source…"
              )
 
       view |> element(~s|#{@modal} [data-role="gervaz-step-back"]|) |> render_click()
