@@ -987,7 +987,11 @@ defmodule MishkaCmsMigration.MigrationRun do
             "post_address" => "keep",
             "comments_per_page" => 50,
             "posts_page" => "source",
-            "blog_pages" => "use"
+            "blog_pages" => "use",
+            "confirm_users" => true,
+            "site_title" => true,
+            "site_logo" => true,
+            "site_icon" => true
           }
 
           options fn state -> MishkaCmsMigration.MigrationRun.run_choices(state) end
@@ -2395,6 +2399,30 @@ defmodule MishkaCmsMigration.MigrationRun do
   """
   @spec bring_choices(map()) :: [keyword()]
   def bring_choices(_state), do: Enum.filter(@bring_choices, &offered?(@choice_kinds[&1[:name]]))
+
+  @doc """
+  `answers`, one `:key_map` of the New import window as the window posts it, with every switch of
+  `choices` (`bring_choices/1` or `run_choices/1`) it does not hold put as `false`. Gervaz posts a
+  key map's switch that is on and leaves out one that is off
+  (`MishkaGervaz.Form.Types.Field.KeyMap`), so a switch the window draws and its answers miss was
+  switched off. Every other key stays as it came.
+
+      MishkaCmsMigration.MigrationRun.switched_off(%{"authors" => "create"}, [
+        [name: :authors, type: :select],
+        [name: :site_icon, type: :toggle]
+      ])
+      #=> %{"authors" => "create", "site_icon" => false}
+  """
+  @spec switched_off(map(), [keyword()]) :: map()
+  def switched_off(answers, choices) do
+    for choice <- choices,
+        choice[:type] == :toggle,
+        not Map.has_key?(answers, choice[:name]),
+        key = to_string(choice[:name]),
+        not Map.has_key?(answers, key),
+        into: answers,
+        do: {key, false}
+  end
 
   @doc """
   The New import window's Languages select: the languages of the site the run is for, its main
