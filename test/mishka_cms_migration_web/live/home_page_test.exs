@@ -652,10 +652,18 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
 
       assert has_element?(view, ~s|#{@modal} [data-role="import-review"] h3|, "4 of 4: Review")
 
+      submit = ~s|#{@modal} button[type="submit"]|
+
       assert has_element?(
                view,
-               ~s|#{@modal} button[type="submit"][phx-disable-with="Checking the source…"]|,
+               submit <> ~s| [data-role="gervaz-working-idle"]|,
                "Start the dry run"
+             )
+
+      assert has_element?(
+               view,
+               submit <> ~s| [data-role="gervaz-working-busy"]|,
+               "Checking the source…"
              )
 
       view |> element(~s|#{@modal} [data-role="gervaz-step-back"]|) |> render_click()
@@ -1045,8 +1053,12 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       ])
     end
 
+    # A browser sends the form's change for a chosen file before it uploads it, so a file kept
+    # from a refused save is let go and the new one takes its place.
     defp send_export!(view, content) do
-      view |> export_input(content) |> render_upload("mishka.WordPress.2026-11-02.xml")
+      input = export_input(view, content)
+      view |> form("#migration-run-form-modal form") |> render_change(input)
+      render_upload(input, "mishka.WordPress.2026-11-02.xml")
       finish!(view, %{})
     end
 

@@ -47,6 +47,8 @@ defmodule MishkaCmsMigration.Sources.WordPress.Addresses do
   (`/search/elixir/`) has none: a search is any words.
   """
 
+  alias MishkaCmsMigration.Sources.WordPress.Permalinks
+
   # WordPress's own default of posts a page of a list holds (`posts_per_page`), which neither an
   # export nor the addresses' reads carry.
   @per_page 10
@@ -293,10 +295,10 @@ defmodule MishkaCmsMigration.Sources.WordPress.Addresses do
   defp old_paths("/" <> _ = path, %{"slug" => slug, "old_slugs" => [_ | _] = old_slugs})
        when is_binary(slug) do
     segments = String.split(path, "/")
-    current = decoded(slug)
+    current = Permalinks.decoded(slug)
 
     for old_slug <- old_slugs,
-        decoded(old_slug) != current,
+        Permalinks.decoded(old_slug) != current,
         renamed = Enum.map(segments, &renamed(&1, current, old_slug)),
         renamed != segments,
         uniq: true,
@@ -306,15 +308,8 @@ defmodule MishkaCmsMigration.Sources.WordPress.Addresses do
   defp old_paths(_no_path, _row), do: []
 
   defp renamed(segment, current, old_slug),
-    do: segment |> decoded() |> Kernel.==(current) |> old_segment(segment, old_slug)
+    do: segment |> Permalinks.decoded() |> Kernel.==(current) |> old_segment(segment, old_slug)
 
   defp old_segment(true, _segment, old_slug), do: old_slug
   defp old_segment(false, segment, _old_slug), do: segment
-
-  defp decoded(text), do: text |> URI.decode() |> valid_or(text)
-
-  defp valid_or(decoded, text), do: decoded |> String.valid?() |> valid_or(decoded, text)
-
-  defp valid_or(true, decoded, _text), do: decoded
-  defp valid_or(false, _decoded, text), do: text
 end

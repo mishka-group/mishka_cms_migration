@@ -30,7 +30,12 @@ defmodule MishkaCmsMigration.Targets.CmsSetting do
   (`MishkaCmsMigration.MigrationItem`'s Decide…). Keep the site's own skips it as
   `"site_own_kept"`; Use the WordPress one writes it over through the same `:set`, and the report
   says so (`note/2`, `"site_own_replaced"`). A value the site takes from the installation's global
-  settings, or an empty one, is not the site's own, and is written over by the site's own.
+  settings, or an empty one, is not the site's own, and is written over by the site's own. Nor is a
+  `site.title` that is the site's name as typed: the core gives every new site that title
+  (`MishkaCmsCore.Runtime.Resources.Changes.SiteTitleFromName`) and stores the name as its slug
+  (`MishkaCmsCore.Runtime.Resources.Changes.InternalName.slug/1`), so a title whose slug is the
+  site's name is the core's default, and the source's title is written over it. The site's name is
+  read, one query as the system, only when the site holds a title of its own.
 
   A re-run is held to the rules every target is: a setting the source did not change is
   `"unchanged"`, and one an admin changed or removed in the CMS since is kept as the admin left it
@@ -44,6 +49,10 @@ defmodule MishkaCmsMigration.Targets.CmsSetting do
     create: :set,
     update: :set
 
+  require Ash.Query
+
+  alias MishkaCmsCore.Runtime.Resources.Changes.InternalName
+  alias MishkaCmsCore.Runtime.Site
   alias MishkaCmsCore.Settings
   alias MishkaCmsMigration.Source.Item
   alias MishkaCmsMigration.Target
@@ -90,7 +99,26 @@ defmodule MishkaCmsMigration.Targets.CmsSetting do
   defp found(key, item, context),
     do: key |> own?(context.site_id) |> kept(Target.decision(context, item, "site_has_own"))
 
-  defp own?(key, site_id), do: Settings.get_own(key, nil, site_id) not in [nil, ""]
+  defp own?(key, site_id), do: key |> Settings.get_own(nil, site_id) |> own?(key, site_id)
+
+  defp own?(value, _key, _site_id) when value in [nil, ""], do: false
+
+  defp own?(title, "site.title", site_id) when is_binary(title),
+    do: InternalName.slug(title) != site_name(site_id)
+
+  defp own?(_value, _key, _site_id), do: true
+
+  defp site_name(site_id) do
+    Site
+    |> Ash.Query.for_read(:get_any, %{}, authorize?: false)
+    |> Ash.Query.filter(id == ^site_id)
+    |> Ash.Query.select([:name])
+    |> Ash.read_one(authorize?: false)
+    |> named()
+  end
+
+  defp named({:ok, %Site{name: name}}), do: name
+  defp named(_none), do: ""
 
   defp kept(false, _decision), do: nil
   defp kept(true, "keep"), do: {:skipped, "site_own_kept"}
