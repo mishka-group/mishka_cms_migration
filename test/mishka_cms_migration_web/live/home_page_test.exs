@@ -1053,8 +1053,12 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       ])
     end
 
+    # A browser sends the form's change for a chosen file before it uploads it, so a file kept
+    # from a refused save is let go and the new one takes its place.
     defp send_export!(view, content) do
-      view |> export_input(content) |> render_upload("mishka.WordPress.2026-11-02.xml")
+      input = export_input(view, content)
+      view |> form("#migration-run-form-modal form") |> render_change(input)
+      render_upload(input, "mishka.WordPress.2026-11-02.xml")
       finish!(view, %{})
     end
 
