@@ -1,3 +1,7 @@
+# Changelog for MishkaCmsMigration 0.0.6
+
+- Needs mishka_cms_core 0.0.8, mishka_gervaz 0.0.14, mishka_slug 0.0.4 and, when it imports into the blog, mishka_blog 0.0.5; every dependency is at its latest release, including ash 3.39.1, ash_sql 0.9.1, ash_authentication 5.0.0-rc.19 and assent 0.4.0 (the older ones have security advisories)
+
 # Changelog for MishkaCmsMigration 0.0.5
 
 - Needs mishka_cms_core 0.0.7, mishka_gervaz 0.0.13, mishka_installer 0.1.18 (an extension archive is checked before it is unpacked) and, when it imports posts, mishka_blog 0.0.4

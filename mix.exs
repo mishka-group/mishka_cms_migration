@@ -5,7 +5,7 @@
 defmodule MishkaCmsMigration.MixProject do
   use Mix.Project
 
-  @version "0.0.5"
+  @version "0.0.6"
   @source_url "https://github.com/mishka-group/mishka_cms_migration"
 
   def project do
@@ -55,7 +55,7 @@ defmodule MishkaCmsMigration.MixProject do
       {:lazy_html, "~> 0.1"},
       {:ash_postgres, "~> 2.15"},
       {:ash_phoenix, "~> 2.3"},
-      {:ash, "~> 3.37"},
+      {:ash, "~> 3.39 and >= 3.39.1"},
       {:oban, "~> 2.24"},
       {:ash_oban, "~> 0.10.3"},
       {:req, "~> 0.7"},
