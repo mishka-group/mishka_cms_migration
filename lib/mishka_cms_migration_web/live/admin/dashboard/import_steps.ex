@@ -62,6 +62,18 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.ImportSteps do
 
   def advance(state, socket), do: super(state, socket)
 
+  @doc """
+  Whether a step's fields hold no error, as Gervaz's step handler asks it. On Where from the
+  export file is left out: Gervaz checks a step with what is typed, never with the file dropped,
+  so the run's own check always finds no file there. Whether a file waits is asked of the upload
+  itself instead (`advance/2`), and the file is read only when the run starts.
+  """
+  @spec can_advance?(map(), atom()) :: boolean()
+  def can_advance?(state, :from),
+    do: state |> StepHandler.step_errors(:from) |> Map.delete(:file) == %{}
+
+  def can_advance?(state, step), do: super(state, step)
+
   defp refusal(%{defaults: %{source: id}} = state, socket, fields_fine?) when is_binary(id) do
     case Source.fetch(id) do
       {:ok, source} -> refusal(source, source.file?(), state, socket, fields_fine?)
@@ -165,21 +177,24 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.ImportSteps do
   The review's lines as `{role, words}` pairs for the form `state`: `:from`, `:bring`, `:left_out`
   (omitted when nothing is switched off), `:choices` (omitted when every Advanced choice is at its
   default), `:settings` (omitted when none is left out), `:language` and `:dry_run`. An answer the
-  form does not hold yet is the run's default.
+  form does not hold yet is the run's default, and a switch its key maps leave out is off
+  (`MishkaCmsMigration.MigrationRun.switched_off/2`).
   """
   @spec summary(map()) :: [{atom(), String.t()}]
   def summary(state) do
     params = params(state)
-    options = options(params)
-    {brought, left} = state |> MigrationRun.bring_choices() |> Enum.split_with(&on?(options, &1))
+    bring = MigrationRun.bring_choices(state)
+    run = MigrationRun.run_choices(state)
+    options = options(params, bring, run)
+    {brought, left} = Enum.split_with(bring, &on?(options, &1))
 
     Enum.reject(
       [
         {:from, from_words(params)},
         {:bring, listed(gettext("Bringing:"), brought)},
         {:left_out, left != [] && listed(gettext("Not bringing:"), left)},
-        {:choices, choices_words(state, options)},
-        {:settings, settings_words(state, options)},
+        {:choices, choices_words(run, options)},
+        {:settings, settings_words(run, options)},
         {:language, language_words(params)},
         {:dry_run,
          gettext(
@@ -193,8 +208,12 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.ImportSteps do
   defp params(%{form: %{params: %{} = params}}), do: params
   defp params(_state), do: %{}
 
-  defp options(params) do
-    asked = Map.merge(map(params["options"]), map(params["bring"]))
+  defp options(params, bring, run) do
+    asked =
+      Map.merge(
+        params["options"] |> map() |> MigrationRun.switched_off(run),
+        params["bring"] |> map() |> MigrationRun.switched_off(bring)
+      )
 
     case Options.builder(asked) do
       {:ok, options} -> options
@@ -222,11 +241,11 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.ImportSteps do
 
   # An Advanced choice other than a site setting, said only when it is not its default: a select
   # by the label of the option chosen, a number as itself, a switch as on or off.
-  defp choices_words(state, options) do
+  defp choices_words(run, options) do
     default = defaults()
 
     said =
-      for choice <- MigrationRun.run_choices(state),
+      for choice <- run,
           choice = Map.new(choice),
           choice.name not in @settings,
           Map.get(options, choice.name) != Map.get(default, choice.name),
@@ -246,9 +265,9 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.ImportSteps do
   defp chosen(_switch, false), do: gettext("off")
   defp chosen(_switch, _on), do: gettext("on")
 
-  defp settings_words(state, options) do
+  defp settings_words(run, options) do
     left =
-      for choice <- MigrationRun.run_choices(state),
+      for choice <- run,
           choice[:name] in @settings,
           Map.get(options, choice[:name]) == false,
           do: label(choice[:label])

@@ -18,31 +18,48 @@ defmodule MishkaCmsMigration.Resources.Changes.Choices do
   It runs before the options are checked (`MishkaCmsMigration.MigrationRun.Options`), so a switch
   typed as `"false"` becomes a boolean and every key left alone keeps its default there. A language
   that is not one of the site's is refused in words, under the language field.
+
+  Only the window hands `bring`, and the window posts a switch that is off by leaving it out of its
+  key maps (`MishkaCmsMigration.MigrationRun.switched_off/2`). So with `bring` given, a switch the
+  window draws that `bring` or `options` misses is off, not its default; a run created without
+  `bring` keeps the default of every key it leaves out.
   """
 
   use Ash.Resource.Change
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias MishkaCmsCore.Runtime.Languages
+  alias MishkaCmsMigration.MigrationRun
 
   @not_published dgettext_noop("errors", "Pick one of the site's languages.")
 
   @impl true
   def change(changeset, _opts, _context) do
     options = Ash.Changeset.get_attribute(changeset, :options) || %{}
-    bring = Ash.Changeset.get_argument(changeset, :bring) || %{}
+    bring = Ash.Changeset.get_argument(changeset, :bring)
     language = changeset |> Ash.Changeset.get_argument(:language) |> chosen()
 
     merged =
       options
       |> stringified()
-      |> Map.merge(stringified(bring))
+      |> answered(bring)
       |> asked(language)
 
     changeset
     |> Ash.Changeset.force_change_attribute(:options, merged)
     |> published(language)
   end
+
+  defp answered(options, %{} = bring) do
+    switches =
+      bring |> stringified() |> MigrationRun.switched_off(MigrationRun.bring_choices(%{}))
+
+    options
+    |> MigrationRun.switched_off(MigrationRun.run_choices(%{}))
+    |> Map.merge(switches)
+  end
+
+  defp answered(options, _no_window), do: options
 
   defp asked(options, nil), do: options
   defp asked(options, language), do: Map.put(options, "one_language", language)

@@ -258,7 +258,12 @@ defmodule MishkaCmsMigration.Sources.WordPress.Permalinks do
 
   defp segments(path), do: String.split(path, "/", trim: true)
 
-  defp decoded(text), do: text |> URI.decode() |> valid_or(text)
+  @doc """
+  A WordPress slug or path segment as it reads: percent-decoded when that gives valid UTF-8,
+  otherwise left as WordPress stored it.
+  """
+  @spec decoded(String.t()) :: String.t()
+  def decoded(text), do: text |> URI.decode() |> valid_or(text)
 
   defp valid_or(decoded, text), do: decoded |> String.valid?() |> valid_or(decoded, text)
 

@@ -5,7 +5,7 @@
 defmodule MishkaCmsMigration.MixProject do
   use Mix.Project
 
-  @version "0.0.5"
+  @version "0.0.6"
   @source_url "https://github.com/mishka-group/mishka_cms_migration"
 
   def project do
@@ -55,18 +55,18 @@ defmodule MishkaCmsMigration.MixProject do
       {:lazy_html, "~> 0.1"},
       {:ash_postgres, "~> 2.15"},
       {:ash_phoenix, "~> 2.3"},
-      {:ash, "~> 3.37"},
+      {:ash, "~> 3.39 and >= 3.39.1"},
       {:oban, "~> 2.24"},
       {:ash_oban, "~> 0.10.3"},
       {:req, "~> 0.7"},
       mishka_dep(:mishka_installer, "~> 0.1.18"),
       mishka_dep(:guarded_struct, "~> 0.1.11", override: true),
       {:igniter, "~> 0.8", only: [:dev, :test]},
-      mishka_dep(:mishka_cms_core, "~> 0.0.7"),
-      mishka_dep(:mishka_gervaz, "~> 0.0.13"),
-      mishka_dep(:mishka_slug, "~> 0.0.3"),
+      mishka_dep(:mishka_cms_core, "~> 0.0.8"),
+      mishka_dep(:mishka_gervaz, "~> 0.0.14"),
+      mishka_dep(:mishka_slug, "~> 0.0.4"),
       # A site may run without the Blog; its categories and tags are imported only where it is.
-      mishka_dep(:mishka_blog, "~> 0.0.4", optional: true),
+      mishka_dep(:mishka_blog, "~> 0.0.5", optional: true),
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.18", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},

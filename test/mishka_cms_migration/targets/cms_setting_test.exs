@@ -15,6 +15,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
   import MishkaCmsMigration.Test.WordPress, only: [stub!: 0, stub!: 1, recorded: 1]
 
   alias MishkaCmsCore.Runtime.{Media, Setting}
+  alias MishkaCmsCore.Runtime.Resources.Changes.InternalName
   alias MishkaCmsCore.Settings
 
   @connection %{"url" => "http://localhost:8089", "user" => "admin"}
@@ -81,6 +82,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
   describe "a dry run" do
     test "plans the site's name, tagline, logo and icon as the favicon and the app icon, and writes nothing",
          %{site: site, admin: admin} do
+      before = settings(site)
       run = site |> wordpress_run!(admin) |> dry_run!(admin)
 
       assert outcomes(run) == %{
@@ -91,7 +93,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
                "app_icon" => {:created, nil}
              }
 
-      assert settings(site) == %{}
+      assert settings(site) == before
     end
   end
 
@@ -99,6 +101,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
     test "writes the name and tagline, and the logo and icon as their imported files, the icon as the favicon and the app icon, to the run's site only",
          %{site: site, admin: admin} do
       other = create_site!()
+      other_before = settings(other)
       run = imported!(site, admin)
 
       assert outcomes(run)["tagline"] == {:created, nil}
@@ -116,7 +119,22 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
       assert Settings.get("site.tagline", nil, site.id) ==
                "A WordPress site filled with realistic content for testing the Mishka CMS migration"
 
-      assert settings(other) == %{}
+      assert settings(other) == other_before
+    end
+
+    test "writes the WordPress name over the title the core gave the site from its name, with no decision",
+         %{site: site, admin: admin} do
+      title = Settings.get_own("site.title", nil, site.id)
+      assert InternalName.slug(title) == site.name
+
+      run = site |> wordpress_run!(admin) |> dry_run!(admin)
+      assert outcomes(run)["title"] == {:created, nil}
+
+      run = import!(run, admin)
+
+      assert outcomes(run)["title"] == {:created, nil}
+      assert settings(site)["site.title"] == "Mishka Test Blog"
+      assert %{outcome: :created, decisions: %{}} = item(site, "title")
     end
 
     test "leaves a setting the site already has for an admin's decision, in the dry run and the import",
@@ -209,6 +227,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
     test "fails each setting for an admin who may not change the site's settings", %{site: site} do
       admin = migration_admin!(site, List.delete(@admin, "admin:dashboard:setting"))
 
+      before = settings(site)
       run = imported!(site, admin)
 
       assert %{
@@ -217,7 +236,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
              } =
                outcomes(run)
 
-      assert settings(site) == %{}
+      assert settings(site) == before
     end
   end
 
