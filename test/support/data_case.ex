@@ -46,6 +46,7 @@ defmodule MishkaCmsMigration.DataCase do
       import Ecto.Query
       import MishkaCmsCore.DataCase
       import MishkaCmsCore.Test.Factory
+      import MishkaCmsCore.Test.Text
       import MishkaCmsCore.Test.VersionHelpers
       import MishkaCmsMigration.DataCase
       import MishkaCmsMigration.Test.Factory

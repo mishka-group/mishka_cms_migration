@@ -21,6 +21,7 @@ defmodule MishkaCmsMigration.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import MishkaCmsCore.Test.Factory
+      import MishkaCmsCore.Test.Text
       import MishkaCmsMigration.ConnCase
       import MishkaCmsMigration.Test.Factory
     end

@@ -145,6 +145,17 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
     render_async(view)
   end
 
+  # Whether the text of an element of the page, without its bidi isolates, holds `text`.
+  defp has_text?(view, selector, text) do
+    view
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query(selector)
+    |> LazyHTML.text()
+    |> unmarked()
+    |> String.contains?(text)
+  end
+
   defp settled(view) do
     _state = :sys.get_state(view.pid)
     _state = :sys.get_state(view.pid)
@@ -287,7 +298,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
 
       assert stored(run).connection == %{"url" => "http://localhost:8089", "user" => "admin"}
       assert MigrationRun.open_secret(run) == {:ok, "app password"}
-      assert settled(view) =~ "Connected to Mishka Test Blog. The dry run started"
+      assert unmarked(settled(view)) =~ "Connected to Mishka Test Blog. The dry run started"
       assert has_element?(view, ~s|[data-role="run-source"]|, "WordPress")
       assert has_element?(view, "#migration-runs-table", "Mishka Test Blog")
       assert has_element?(view, ~s|[data-role="run-status"][data-status="dry_running"]|)
@@ -319,8 +330,8 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       html =
         submit!(view, %{"url" => "http://localhost:8089", "user" => "admin"}, "typed-pass-9f3")
 
-      assert html =~ "WordPress did not accept this user and application password"
-      refute html =~ "typed-pass-9f3"
+      assert unmarked(html) =~ "WordPress did not accept this user and application password"
+      refute unmarked(html) =~ "typed-pass-9f3"
       assert secret_input_value(view) in [[], [""]]
       assert Ash.read!(MigrationRun, actor: admin, tenant: site.id) == []
     end
@@ -383,7 +394,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
              }
 
       assert MigrationRun.open_secret(run) == {:ok, "t0ken"}
-      assert settled(view) =~ "Connected to Team notes."
+      assert unmarked(settled(view)) =~ "Connected to Team notes."
 
       new_import!(view)
       assert connection_inputs(view) == @wordpress_inputs
@@ -412,9 +423,9 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       new_import!(view)
       html = submit!(view, %{"url" => "", "user" => ""}, "")
 
-      assert html =~ "Enter the address."
-      assert html =~ "Enter the application password."
-      refute html =~ "must be present"
+      assert unmarked(html) =~ "Enter the address."
+      assert unmarked(html) =~ "Enter the application password."
+      refute unmarked(html) =~ "must be present"
       assert Ash.read!(MigrationRun, actor: admin, tenant: site.id) == []
     end
 
@@ -426,8 +437,8 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       html = submit!(view, %{"url" => "", "user" => ""}, "")
 
       assert length(String.split(html, "Pick a site.")) == 2
-      refute html =~ "is required"
-      refute html =~ "must be present"
+      refute unmarked(html) =~ "is required"
+      refute unmarked(html) =~ "must be present"
     end
 
     test "asks for the run's choices, each at its default, and offers no address it cannot keep",
@@ -607,6 +618,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       |> LazyHTML.from_fragment()
       |> LazyHTML.query(~s|#{@modal} [data-role="import-review"]|)
       |> LazyHTML.text()
+      |> unmarked()
     end
 
     defp typed!(view, params) do
@@ -679,8 +691,8 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       html = next!(view, %{"connection" => %{@connection | "secret" => ""}})
 
       assert shown_step(view) == "from"
-      assert html =~ "Enter the application password."
-      refute html =~ "did not accept"
+      assert unmarked(html) =~ "Enter the application password."
+      refute unmarked(html) =~ "did not accept"
       refute_received {:wordpress_request, _conn}
       assert has_element?(view, ~s|#{@modal} nav [data-step="from"][data-status="error"]|)
     end
@@ -694,8 +706,8 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       html = next!(view, %{"connection" => @connection})
 
       assert shown_step(view) == "from"
-      assert html =~ "WordPress did not accept this user and application password"
-      refute html =~ "app password"
+      assert unmarked(html) =~ "WordPress did not accept this user and application password"
+      refute unmarked(html) =~ "app password"
     end
 
     test "a connection refused by Start the dry run returns to Where from with the reason and a flash naming the step",
@@ -714,8 +726,8 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       html = settled(view)
 
       assert shown_step(view) == "from"
-      assert html =~ "WordPress did not accept this user and application password"
-      assert html =~ "Check it on step 1, Where from."
+      assert unmarked(html) =~ "WordPress did not accept this user and application password"
+      assert unmarked(html) =~ "Check it on step 1, Where from."
       assert has_element?(view, ~s|#{@modal} nav [data-step="from"][data-status="error"]|)
       assert Ash.read!(MigrationRun, actor: admin, tenant: site.id) == []
     end
@@ -852,7 +864,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
                "authors" => "create"
              } = stored(run).options
 
-      assert settled(view) =~ "The dry run started"
+      assert unmarked(settled(view)) =~ "The dry run started"
       assert status(run) == :dry_running
     end
 
@@ -873,7 +885,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
                |> Ash.read!(actor: admin, tenant: site.id)
                |> Enum.filter(&(&1.source == "wordpress"))
 
-      assert settled(view) =~ "but the dry run did not start"
+      assert unmarked(settled(view)) =~ "but the dry run did not start"
       assert status(run) == :pending
     end
 
@@ -986,7 +998,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
             "Enter the user.",
             "Enter the application password."
           ],
-          do: assert(html =~ refusal)
+          do: assert(unmarked(html) =~ refusal)
 
       refute_received {:wordpress_request, _conn}
     end
@@ -1097,7 +1109,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
                {"wordpress_file", "localhost:8089", "Mishka Test Blog"}
 
       assert File.read!(kept) == export
-      assert settled(view) =~ "Connected to Mishka Test Blog."
+      assert unmarked(settled(view)) =~ "Connected to Mishka Test Blog."
       assert has_element?(view, ~s|[data-role="run-source"]|, "WordPress export file")
 
       assert status(run) == :dry_running
@@ -1128,8 +1140,8 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
         new_import!(view, "wordpress_file")
         html = send_export!(view, content)
 
-        assert html =~ "This is not a WordPress export file, or it is damaged."
-        refute html =~ "root:"
+        assert unmarked(html) =~ "This is not a WordPress export file, or it is damaged."
+        refute unmarked(html) =~ "root:"
       end
 
       assert Ash.read!(MigrationRun, actor: admin, tenant: site.id) == []
@@ -1160,7 +1172,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       view = open!(conn, admin)
       expand!(view, run)
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|[data-role="run-details-reason"][data-reason="unreadable_file"]|,
                "The file this run was given is not a WordPress export file, or it is damaged."
@@ -1222,7 +1234,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       view = open!(conn, admin)
 
       run = create_run!(site, admin, %{})
-      assert settled(view) =~ "old.example.com"
+      assert unmarked(settled(view)) =~ "old.example.com"
       assert has_element?(view, ~s|[data-role="run-status"][data-status="pending"]|)
 
       dry_run!(run, admin)
@@ -1242,7 +1254,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       view = open!(conn, admin)
       run = create_run!(site, admin, %{}, %{source_host: "new.example.com"})
 
-      assert settled(view) =~ "new.example.com"
+      assert unmarked(settled(view)) =~ "new.example.com"
       assert render(view) =~ "old1.example.com"
 
       dry_run!(run, admin)
@@ -1267,7 +1279,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       admin = migration_admin!(site)
 
       run = create_run!(site, admin, %{})
-      assert settled(view) =~ "old.example.com"
+      assert unmarked(settled(view)) =~ "old.example.com"
       assert has_element?(view, ~s|[data-role="run-status"][data-status="pending"]|)
 
       dry_run!(run, admin)
@@ -1591,7 +1603,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       assert detailed_counts(view, "run-details-outcome", "data-outcome") ==
                %{"created" => 260, "skipped" => 79, "undecided" => 5}
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|[data-role="run-details-outcome"][data-outcome="undecided"]|,
                "5 need your decision"
@@ -1953,15 +1965,17 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       assert reason.("redirect") |> LazyHTML.attribute("data-count") == ["2"]
       assert reason.("redirect") |> LazyHTML.attribute("data-outcome") == ["skipped"]
 
-      assert reason.("redirect") |> LazyHTML.text() =~
+      assert reason.("redirect") |> LazyHTML.text() |> unmarked() =~
                "2 skipped: No public address at the source"
 
       assert reason.("media") |> LazyHTML.attribute("data-count") == ["3"]
-      assert reason.("media") |> LazyHTML.text() =~ "3 skipped, most often: Left out by"
+
+      assert reason.("media") |> LazyHTML.text() |> unmarked() =~
+               "3 skipped, most often: Left out by"
 
       assert reason.("post") |> LazyHTML.attribute("data-outcome") == ["failed"]
       assert reason.("post") |> LazyHTML.attribute("data-count") == ["2"]
-      assert reason.("post") |> LazyHTML.text() =~ "2 failed: Timed out"
+      assert reason.("post") |> LazyHTML.text() |> unmarked() =~ "2 failed: Timed out"
     end
 
     test "a dry run that would bring files says duplicate files are found only by the import",
@@ -2032,7 +2046,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
 
       assert has_element?(view, ~s|[data-role="run-details"][data-status="failed"]|)
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|[data-role="run-details-reason"][data-reason="unauthorized"]|,
                "Fake no longer accepts the user and password this run signed in with."
@@ -2396,7 +2410,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
 
       view = open!(conn, admin)
       assert has_element?(view, "#migration-activity-toggle", "Logs")
-      refute has_element?(view, "#migration-activity-panel", "Connected to old.example.com.")
+      refute has_text?(view, "#migration-activity-panel", "Connected to old.example.com.")
 
       html = open_logs!(view)
 
@@ -2406,10 +2420,10 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
                |> LazyHTML.query(~s|#migration-activity-list > [id^="activity-migration-"]|)
                |> Enum.map(&LazyHTML.text/1)
 
-      assert finished =~ "Dry run of old.example.com finished: 1 created."
+      assert unmarked(finished) =~ "Dry run of old.example.com finished: 1 created."
       assert finished =~ to_string(admin.email)
-      assert started =~ "Dry run of old.example.com started."
-      assert connected =~ "Connected to old.example.com."
+      assert unmarked(started) =~ "Dry run of old.example.com started."
+      assert unmarked(connected) =~ "Connected to old.example.com."
     end
 
     test "show no other site's steps, and a new step of the site's without a reload", %{
@@ -2425,7 +2439,7 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
 
       create_run!(site, admin, %{})
 
-      assert settled(view) =~ "Connected to old.example.com."
+      assert unmarked(settled(view)) =~ "Connected to old.example.com."
     end
   end
 
