@@ -25,6 +25,7 @@
 1. Add `MishkaCmsMigration` to the host's `ash_domains` and run `mix ash.codegen` for the runs and items tables.
 2. Give Oban a `migration` queue (`queues: [migration: 1]`).
 3. Install the extension on a site from the CMS's installer, then grant the `admin:dashboard:migration` and `admin:api:migration` permissions to the site's admin.
+4. To import from a WordPress on `http://localhost` or a private address while developing, set `config :mishka_cms_migration, allow_private_addresses: true` in the host's own `config/dev.exs`, never in production. Every other node reaches only public `https` addresses, and an agent always does.
 
 Posts, authors, categories and tags are written into [Mishka Blog](https://mishka.tools/cms/extensions/blog) when it runs beside the extension, and skipped when it does not.
 

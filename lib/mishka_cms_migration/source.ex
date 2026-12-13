@@ -138,6 +138,10 @@ defmodule MishkaCmsMigration.Source do
   is checked on any node. A job of a run connects again with no agent in its context, so on a node
   that allows private addresses an agent's run that passed the check is not checked again; that is
   only ever a development or test node.
+
+  A host that develops against a local WordPress sets `config :mishka_cms_migration,
+  allow_private_addresses: true` in its own `config/dev.exs`; this extension's config does not
+  reach the host.
   """
 
   use Gettext, backend: MishkaCmsCore.Gettext
