@@ -109,6 +109,54 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
       assert kept_files() == before
     end
 
+    test "is taken from an agent when a host serves it as a plain or untyped file, and refused when its parser finds no export in it",
+         ctx do
+      before = kept_files()
+
+      for type <- ["application/octet-stream", "text/plain"] do
+        serve(
+          &(&1
+            |> Plug.Conn.put_resp_content_type(type, nil)
+            |> Plug.Conn.send_resp(200, @export))
+        )
+
+        assert {:ok, run} =
+                 file_run(ctx, "https://files.example.com/export.xml", context: @hub)
+
+        assert File.read!(run.connection["file"]) == @export
+        File.rm(run.connection["file"])
+
+        serve(
+          &(&1
+            |> Plug.Conn.put_resp_content_type(type, nil)
+            |> Plug.Conn.send_resp(200, "Some notes, not an export."))
+        )
+
+        assert {:error, %Ash.Error.Invalid{errors: [%{field: :file} = error]}} =
+                 file_run(ctx, "https://files.example.com/export.xml", context: @hub)
+
+        assert said(error) =~ "This is not a WordPress export file, or it is damaged.", type
+      end
+
+      assert kept_files() == before
+    end
+
+    test "is refused to an agent past the upload's 100 MB, whatever type it is served as", ctx do
+      serve(
+        &(&1
+          |> Plug.Conn.put_resp_content_type("application/octet-stream", nil)
+          |> Plug.Conn.send_resp(200, :binary.copy("a", 100_000_001)))
+      )
+
+      before = kept_files()
+
+      assert {:error, %Ash.Error.Invalid{errors: [%{field: :file_address} = error]}} =
+               file_run(ctx, "https://files.example.com/export.xml", context: @hub)
+
+      assert unmarked(said(error)) == "The file is larger than 100,000,000 bytes."
+      assert kept_files() == before
+    end
+
     test "follows an agent's redirect to another public host, asking it where it was checked",
          ctx do
       asked =

@@ -35,9 +35,11 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
       The address, and each address a redirect sends it on to, is checked as every address a
       source reaches is (see "Safe addresses" in `MishkaCmsMigration.Source`):
       `MishkaCmsCore.Runtime.SafeFetch.download/2` refuses one that is not `https` or points
-      inside a private network, asking it nothing, and a file it answers that is not
-      `application/xml`, `text/xml` or `application/rss+xml`, unless the node allows private
-      addresses and no agent asked (a context with `shared.hub`), when it is downloaded as typed.
+      inside a private network, asking it nothing, and a file it answers as anything but
+      `application/xml`, `text/xml`, `application/rss+xml`, or `application/octet-stream` and
+      `text/plain`, which many hosts serve an export as, unless the node allows private addresses
+      and no agent asked (a context with `shared.hub`), when it is downloaded as typed. Whether
+      the file is a WordPress export is the source's to say, by parsing it, never the header's.
     * `file_content` — the file's bytes, base64-encoded, written into `files_dir/0` once decoded.
 
   The upload's limits are read from the form (`MishkaGervaz.Resource.Info.form_uploads/1`), so an
@@ -68,7 +70,13 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
   alias MishkaCmsMigration.Source
 
   @handovers [:file, :file_address, :file_content]
-  @types ["application/xml", "text/xml", "application/rss+xml"]
+  @types [
+    "application/xml",
+    "text/xml",
+    "application/rss+xml",
+    "application/octet-stream",
+    "text/plain"
+  ]
   @max_redirects 3
 
   @not_kept dgettext_noop("errors", "The file could not be kept on the server: %{reason}.")
