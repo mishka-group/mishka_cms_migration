@@ -16,7 +16,8 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
   connection, rather than again as a missing host.
 
   A refusal is an error on the run's `connection`, in words for the reasons
-  `MishkaCmsMigration.Source` names and as the reason itself for any other; a connection the
+  `MishkaCmsMigration.Source` names, an address the source may not reach in the words of
+  `MishkaCmsMigration.Source.reach/2`, and as the reason itself for any other; a connection the
   source reads no host from is refused as `:invalid_address`. For a source that reads a file
   (`c:MishkaCmsMigration.Source.file?/0`) it is an error on the run's `file`, the form's upload,
   instead: `:no_file` when the run was handed none and `:unreadable_file` when the source reads no
@@ -30,6 +31,10 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
         validate present(:source_host), only_when_valid?: true
         change &MishkaCmsMigration.MigrationRun.seal_secret/2
       end
+
+  A run created with a context that carries `shared.hub`, an agent's through the CMS hub, is
+  connected as an agent's (`agent?: true`, see "Safe addresses" in `MishkaCmsMigration.Source`),
+  so the address it names is checked on any node.
 
   The source is handed the connection as the run keeps it, as JSON with string keys, which is how
   a job reads it back; guarded_struct has turned the keys it knows into atoms by then.
@@ -45,6 +50,7 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias Ash.Error.Changes.{InvalidArgument, InvalidAttribute}
+  alias MishkaCmsCore.Runtime.AgentHeex
   alias MishkaCmsMigration.MigrationRun
   alias MishkaCmsMigration.Source
 
@@ -120,7 +126,8 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
          {:ok, conn} <-
            Source.connect(source, connection, secret, %{
              site_id: changeset.tenant,
-             source_host: Ash.Changeset.get_attribute(changeset, :source_host)
+             source_host: Ash.Changeset.get_attribute(changeset, :source_host),
+             agent?: AgentHeex.agent?(changeset.context)
            }) do
       Ash.Changeset.force_change_attribute(changeset, :extra, source.extra(conn))
     else
@@ -139,7 +146,7 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
 
     error.exception(
       field: field,
-      message: Map.get(@messages, reason, @other),
+      message: worded(reason),
       vars: [source: source.label(), reason: MishkaCmsMigration.Report.reason(reason)]
     )
   end
@@ -153,10 +160,13 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
   @spec message(module(), term()) :: String.t()
   def message(source, reason),
     do:
-      Gettext.dgettext(MishkaCmsCore.Gettext, "errors", Map.get(@messages, reason, @other),
+      Gettext.dgettext(MishkaCmsCore.Gettext, "errors", worded(reason),
         source: source.label(),
         reason: MishkaCmsMigration.Report.reason(reason)
       )
+
+  defp worded({:unsafe_address, sentence}), do: sentence
+  defp worded(reason), do: Map.get(@messages, reason, @other)
 
   defp refused_on(false), do: {InvalidAttribute, :connection}
   defp refused_on(true), do: {InvalidArgument, :file}

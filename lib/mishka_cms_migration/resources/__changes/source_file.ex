@@ -30,8 +30,13 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
       runs before `CheckConnection`'s connect when it comes first in the action, copies it into
       `files_dir/0` as `<uuid>.xml`.
     * `file_address` — an `http` or `https` address whose path ends in an extension the window's
-      upload accepts (`.xml`), downloaded straight into `files_dir/0`: no redirect is followed, no
-      request is tried twice, and the download stops once it passes the upload's size limit.
+      upload accepts (`.xml`), downloaded into `files_dir/0`: no redirect is followed, no request
+      is tried twice, and the download stops once it passes the upload's size limit. The address
+      is checked as every address a source reaches is (see "Safe addresses" in
+      `MishkaCmsMigration.Source`): `MishkaCmsCore.Runtime.SafeFetch.download/2` refuses one that
+      is not `https` or points inside a private network, and a file it answers that is not
+      `application/xml`, `text/xml` or `application/rss+xml`, unless the node allows private
+      addresses and no agent asked (a context with `shared.hub`), when it is downloaded as typed.
     * `file_content` — the file's bytes, base64-encoded, written into `files_dir/0` once decoded.
 
   The upload's limits are read from the form (`MishkaGervaz.Resource.Info.form_uploads/1`), so an
@@ -58,10 +63,11 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias Ash.Error.Changes.InvalidArgument
-  alias MishkaCmsCore.Runtime.Media
+  alias MishkaCmsCore.Runtime.{AgentHeex, Media, SafeFetch}
   alias MishkaCmsMigration.Source
 
   @handovers [:file, :file_address, :file_content]
+  @types ["application/xml", "text/xml", "application/rss+xml"]
 
   @not_kept dgettext_noop("errors", "The file could not be kept on the server: %{reason}.")
   @once dgettext_noop(
@@ -159,7 +165,7 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
 
     changeset
     |> Ash.Changeset.get_argument(argument)
-    |> fetched(argument, copy, upload())
+    |> fetched(argument, copy, upload(), changeset.context)
     |> written(changeset, argument, copy)
   end
 
@@ -176,16 +182,16 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
 
   defp new_copy, do: Path.join(files_dir(), Ash.UUID.generate() <> ".xml")
 
-  defp fetched(address, :file_address, copy, upload) do
+  defp fetched(address, :file_address, copy, upload, context) do
     with {:ok, uri} <- address |> URI.new() |> addressed(upload),
          :ok <- folder() do
-      download(uri, copy, upload.max_file_size)
+      context |> AgentHeex.agent?() |> Source.checked?() |> download(uri, copy, upload)
     end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
   # `copy` is a name made in `new_copy/0`, never one a request names.
-  defp fetched(content, :file_content, copy, upload) do
+  defp fetched(content, :file_content, copy, upload, _context) do
     with :ok <- content |> byte_size() |> fits(2 * upload.max_file_size, upload),
          {:ok, bytes} <- content |> Base.decode64(ignore: :whitespace) |> decoded(),
          :ok <- bytes |> byte_size() |> fits(upload.max_file_size, upload),
@@ -216,13 +222,35 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
   defp stored(:ok), do: :ok
   defp stored({:error, reason}), do: {:error, {@not_kept, reason: formatted(reason)}}
 
+  defp download(true, uri, copy, upload) do
+    uri
+    |> URI.to_string()
+    |> SafeFetch.download(
+      max_bytes: upload.max_file_size,
+      content_types: @types,
+      max_redirects: 0,
+      req_options: req_options()
+    )
+    |> moved(copy)
+  end
+
   # sobelow_skip ["Traversal.FileModule"]
   # `copy` is a name made in `new_copy/0`, never one a request names.
-  defp download(uri, copy, limit) do
+  defp download(false, uri, copy, upload) do
     copy
-    |> File.open([:write, :binary], &requested(&1, uri, limit))
-    |> answered(limit)
+    |> File.open([:write, :binary], &requested(&1, uri, upload.max_file_size))
+    |> answered(upload.max_file_size)
   end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  # `temp` is the file SafeFetch made and `copy` a name made in `new_copy/0`.
+  defp moved({:ok, temp}, copy) do
+    placed = with {:error, _elsewhere} <- File.rename(temp, copy), do: File.cp(temp, copy)
+    File.rm(temp)
+    stored(placed)
+  end
+
+  defp moved({:error, sentence}, _copy), do: {:error, {sentence, []}}
 
   defp requested(file, uri, limit) do
     [

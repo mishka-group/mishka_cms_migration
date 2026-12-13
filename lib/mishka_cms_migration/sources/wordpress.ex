@@ -22,6 +22,11 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   `MishkaCmsMigration.Source` names:
 
     * `:invalid_address` — the address is not an `http` or `https` address with a host;
+    * `{:unsafe_address, sentence}` — the address is one the CMS may not reach
+      (`MishkaCmsMigration.Source.reach/2`): not `https`, or inside a private network, unless
+      the node allows private addresses (see "Safe addresses" in `MishkaCmsMigration.Source`).
+      Every request goes to the address that was checked and follows no redirect, so the address
+      typed is the one the REST API answers at;
     * `:unreachable` — nothing answered at the address;
     * `:no_site` — something answered, but not a WordPress REST API: another kind of site, or a
       WordPress whose REST API a plugin turned off;
@@ -432,7 +437,8 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   @impl MishkaCmsMigration.Source
   def connect(connection, secret) do
     with {:ok, base} <- connection |> Map.get("url") |> base_url(),
-         req = request(base),
+         {:ok, target} <- Source.reach(base, connection),
+         req = request(target),
          {:ok, index} <- index(req),
          {:ok, req} <- signed(req, Map.get(connection, "user"), secret),
          {:ok, user} <- signed_in(req) do
@@ -1644,8 +1650,13 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp base(_uri), do: {:error, :invalid_address}
 
-  defp request(base) do
-    [base_url: base <> "/wp-json", retry: false]
+  defp request(target) do
+    [
+      base_url: target.url <> "/wp-json",
+      connect_options: target.connect_options,
+      redirect: false,
+      retry: false
+    ]
     |> Req.new()
     |> Req.merge(req_options())
   end

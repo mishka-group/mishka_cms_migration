@@ -36,6 +36,14 @@ config :mishka_cms_migration, MishkaCmsMigration.Targets.CmsStylesheet,
 config :mishka_cms_migration, MishkaCmsMigration.Resources.Changes.SourceFile,
   req_options: [plug: {Req.Test, MishkaCmsMigration.Resources.Changes.SourceFile}]
 
+# The recorded WordPress answers on http://localhost:8089, so a person may connect to a private
+# address, as in development; an agent never may (see "Safe addresses" in `MishkaCmsMigration.Source`).
+# A checked address resolves through `MishkaCmsMigration.Test.Resolver`, never the network.
+config :mishka_cms_migration, allow_private_addresses: true
+
+config :mishka_cms_core, MishkaCmsCore.Runtime.SafeFetch,
+  resolver: &MishkaCmsMigration.Test.Resolver.addresses/1
+
 # The files an import stores go under `tmp/`, which `test_helper.exs` empties before each run; the
 # rows that name them are rolled back with each test.
 config :mishka_cms_core,

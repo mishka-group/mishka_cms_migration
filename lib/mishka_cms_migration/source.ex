@@ -113,10 +113,35 @@ defmodule MishkaCmsMigration.Source do
   `host/1` and `connect/2` get its path as the connection's `"file"`, and a refusal is shown on the
   form's file. `file?/1` tells whether the source a form was opened for is one. `use` answers
   `false`.
+
+  ## Safe addresses
+
+  An address a source connects to was typed by an admin, or handed by an agent through the CMS hub,
+  so it could name a service inside the server's own network. A source connects only where
+  `reach/2` says, which checks the address with the core's `MishkaCmsCore.Runtime.SafeFetch`: an
+  `https` address with no user name or password, whose host resolves only to public addresses, and
+  the connection is made to the address that was checked, so a name that resolves elsewhere the
+  second time reaches nothing. A refusal is `{:unsafe_address, sentence}`, shown to the admin in
+  SafeFetch's own words. The export file a run is handed by its address
+  (`MishkaCmsMigration.Resources.Changes.SourceFile`) and the files an import downloads
+  (`MishkaCmsMigration.Targets.CmsMedia`) are held to the same rule.
+
+  A site being developed answers on `http://localhost` or a private address, which the check
+  refuses, so a node may allow them:
+
+      config :mishka_cms_migration, allow_private_addresses: true
+
+  It is `false` unless set, this extension sets it only in `config/dev.exs` and `config/test.exs`,
+  and a production node never sets it. It never holds for an agent: a run created with a context
+  that carries `shared.hub`, as the CMS hub's door sets it (`MishkaCmsCore.Runtime.AgentHeex.agent?/1`),
+  is checked on any node. A job of a run connects again with no agent in its context, so on a node
+  that allows private addresses an agent's run that passed the check is not checked again; that is
+  only ever a development or test node.
   """
 
   use Gettext, backend: MishkaCmsCore.Gettext
 
+  alias MishkaCmsCore.Runtime.SafeFetch
   alias MishkaInstaller.Event.Event
 
   @event "migration:sources"
@@ -185,7 +210,8 @@ defmodule MishkaCmsMigration.Source do
     * `:invalid_address` — the connection does not name an address the source can use;
     * `:unreachable` — nothing answered at the address;
     * `:no_site` — something answered, but not a site of this source;
-    * `:unauthorized` — the site refused the user or the secret.
+    * `:unauthorized` — the site refused the user or the secret;
+    * `{:unsafe_address, sentence}` — `reach/2` refused the address, in its own words.
   """
   @callback connect(connection :: map(), secret :: String.t() | nil) ::
               {:ok, conn()} | {:error, term()}
@@ -387,10 +413,49 @@ defmodule MishkaCmsMigration.Source do
   check and each job connect. A refusal is also told on `[:mishka_cms_migration, :connect,
   :refused]`, with `metadata`, the source's id and the reason in words (see "Telemetry" in
   `MishkaCmsMigration.Workers`).
+
+  `metadata` with `agent?: true` (an agent's call, see "Safe addresses") hands the source the
+  connection with `agent?: true` under that atom key, which no typed or stored connection carries,
+  for `reach/2` to read.
   """
   @spec connect(module(), map(), String.t() | nil, map()) :: {:ok, conn()} | {:error, term()}
   def connect(source, connection, secret, metadata),
-    do: connection |> source.connect(secret) |> connected(source, metadata)
+    do: connection |> handed(metadata) |> source.connect(secret) |> connected(source, metadata)
+
+  defp handed(connection, %{agent?: true}), do: Map.put(connection, :agent?, true)
+  defp handed(connection, _person), do: connection
+
+  @doc """
+  Where a source connects for `url`, the connection `connect/4` handed it telling whether an agent
+  asked (see "Safe addresses"): `%{url: url, connect_options: options}` to build its client with,
+  following no redirect,
+
+      {:ok, target} <- MishkaCmsMigration.Source.reach(url, connection)
+      Req.new(base_url: target.url, connect_options: target.connect_options, redirect: false)
+
+  or `{:error, {:unsafe_address, sentence}}`. Checked, `url` names the checked address in place of
+  the host and the options still name the host for TLS; on a node that allows private addresses,
+  for a person, it is `url` as it is with no options.
+  """
+  @spec reach(String.t(), map()) ::
+          {:ok, %{url: String.t(), connect_options: keyword()}}
+          | {:error, {:unsafe_address, String.t()}}
+  def reach(url, connection),
+    do: connection |> Map.get(:agent?, false) |> checked?() |> reached(url)
+
+  @doc """
+  Whether an address is checked before it is reached (see "Safe addresses"): always for an agent,
+  and for a person unless the node allows private addresses.
+  """
+  @spec checked?(boolean()) :: boolean()
+  def checked?(agent?),
+    do: agent? or not Application.get_env(:mishka_cms_migration, :allow_private_addresses, false)
+
+  defp reached(false, url), do: {:ok, %{url: url, connect_options: []}}
+
+  defp reached(true, url) do
+    with {:error, sentence} <- SafeFetch.check(url), do: {:error, {:unsafe_address, sentence}}
+  end
 
   defp connected({:error, reason} = refused, source, metadata) do
     :telemetry.execute(

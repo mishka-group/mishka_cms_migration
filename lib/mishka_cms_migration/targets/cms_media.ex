@@ -38,6 +38,11 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
   (`Plug.Upload.random_file!/1`) that is removed once the write is done, and with the job's process
   if it ends first. The checks above run again on the address, and then:
 
+    * an address the CMS may not reach (`MishkaCmsMigration.Source.reach/2`: not `https`, or
+      inside a private network, unless the node allows private addresses) is skipped as
+      `"unsafe_address"` and asked for nothing; one it may is asked at the address that was
+      checked. An export file names its own host, so this is what keeps its files off the
+      server's own network;
     * the download stops once more bytes have come than the Media page's upload takes, whatever
       the source said its size was, and the item is skipped as `"too_big"`;
     * an answer that is not a `200`, or no answer, fails the item as `"not_downloaded"`;
@@ -423,20 +428,22 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
   defp downloaded(item, path, context) do
     with {:ok, uri} <- sourced(item.attrs["source_url"], context.source_host),
          {:ok, extension} <- typed(uri, nil),
-         {:ok, response} <- fetched(uri, path) do
+         {:ok, target} <- uri |> URI.to_string() |> Source.reach(%{}) |> reachable(),
+         {:ok, response} <- fetched(target, path) do
       checked(response, path, extension)
     end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
   # The path is the temporary file `prepare/3` made, never one a source names.
-  defp fetched(uri, path) do
+  defp fetched(target, path) do
     limit = upload().max_file_size
 
     path
     |> File.open([:write, :binary], fn file ->
       [
-        url: URI.to_string(uri),
+        url: target.url,
+        connect_options: target.connect_options,
         redirect: false,
         retry: false,
         into: &streamed(&1, &2, file, limit)
@@ -447,6 +454,9 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
     end)
     |> opened()
   end
+
+  defp reachable({:ok, target}), do: {:ok, target}
+  defp reachable({:error, {:unsafe_address, _sentence}}), do: {:skipped, "unsafe_address"}
 
   defp opened({:ok, {:ok, %Req.Response{} = response}}), do: {:ok, response}
   defp opened(_not_downloaded), do: {:error, "not_downloaded"}

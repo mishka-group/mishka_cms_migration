@@ -2951,6 +2951,9 @@ defmodule MishkaCmsMigration.MigrationRun do
 
   defp said("not_downloaded"), do: dgettext("mishka_gervaz", "The source did not send the file")
 
+  defp said("unsafe_address"),
+    do: dgettext("mishka_gervaz", "Its address is not one the CMS may reach, so it is left there")
+
   defp said("frames_allowed: " <> origins),
     do:
       dgettext("mishka_gervaz", "Allowed its video player on the site: %{origins}",
