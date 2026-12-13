@@ -12,8 +12,9 @@ defmodule MishkaCmsMigration.Application do
   `MishkaCmsMigration.Source`) and the targets (`targets/0`, each on `"migration:targets"`, see
   `MishkaCmsMigration.Target`) it ships; the one that makes it installable on a site,
   `MishkaCmsMigration.Provision`; the admin page's sidebar entry,
-  `MishkaCmsMigrationWeb.SidebarMenu`; and the runs' log in the core's activity log
-  (`MishkaCmsMigration.Activity`, on `"activity:sources"`).
+  `MishkaCmsMigrationWeb.SidebarMenu`; the runs' log in the core's activity log
+  (`MishkaCmsMigration.Activity`, on `"activity:sources"`); and every action an agent may call
+  through the CMS hub (`MishkaCmsMigration.Plugins.AgentActions`, on `"agent:actions"`).
 
   At boot it also attaches the Oban telemetry handler that fails the run of a migration job Oban
   discards (`MishkaCmsMigration.Workers.attach/0`).
@@ -57,6 +58,8 @@ defmodule MishkaCmsMigration.Application do
   @activity_sources [MishkaCmsMigration.Activity]
 
   @provision_plugins [MishkaCmsMigration.Provision]
+
+  @agent_plugins [MishkaCmsMigration.Plugins.AgentActions]
 
   @doc """
   The sources this extension ships, each a plugin on `"migration:sources"`: WordPress over its REST
@@ -107,7 +110,7 @@ defmodule MishkaCmsMigration.Application do
         targets() ++
         @provision_plugins ++
         @sidebar_menus ++
-        @admin_plugins ++ @activity_sources
+        @admin_plugins ++ @activity_sources ++ @agent_plugins
 
   @impl true
   def start(_type, _args) do
