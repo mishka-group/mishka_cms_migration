@@ -188,6 +188,13 @@ defmodule MishkaCmsMigration.MigrationRun do
   names (`:master_create`); the site filter holds reads and steps, so a create is decided before
   its source is asked anything.
 
+  What a new run can be given, the sources with their connection keys and the choices with their
+  defaults, is `:import_choices` on the tenant, the Migration page's source cards, and its twin
+  `:master_import_choices` for the site a master names
+  (`MishkaCmsMigration.Resources.Actions.ImportChoices`), under the same permission: an agent reads
+  it, creates the run, starts its dry run and, once it has reported, its import, the steps the
+  page takes.
+
   ## In the admin
 
   The Migration page lists a site's runs, every site's for a master, as a Gervaz table laid out
@@ -1482,6 +1489,27 @@ defmodule MishkaCmsMigration.MigrationRun do
 
       description "System-internal: saves why a dry run or an import could not go on"
     end
+
+    action :import_choices, :map do
+      description "What a new run of the tenant's site can be given, as the New import window offers it: each installed source with the connection keys it asks for or the export file it reads, what to bring, the choices for the run with their defaults, and the site's languages"
+
+      validate {TenantContext, require_master: false}
+
+      run MishkaCmsMigration.Resources.Actions.ImportChoices
+    end
+
+    action :master_import_choices, :map do
+      description "What a new run of the site a master names can be given, as import_choices answers it; with no site, the installation's languages and no page for the posts list (masters)"
+
+      argument :site_id, :uuid do
+        allow_nil? true
+        description "The site the run would move content into"
+      end
+
+      validate {TenantContext, require_master: true}
+
+      run MishkaCmsMigration.Resources.Actions.ImportChoices
+    end
   end
 
   policies do
@@ -1501,7 +1529,7 @@ defmodule MishkaCmsMigration.MigrationRun do
       forbid_if always()
     end
 
-    policy action_type([:read, :create, :update]) do
+    policy action_type([:read, :create, :update, :action]) do
       access_type :strict
 
       authorize_if {AccessPermissions,

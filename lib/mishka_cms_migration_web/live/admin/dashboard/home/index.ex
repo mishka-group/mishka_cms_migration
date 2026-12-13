@@ -4,8 +4,9 @@
 
 defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
   @moduledoc """
-  The migration's admin page: a card for each installed source (`MishkaCmsMigration.Source.all/0`),
-  and under them the runs of the admin's site, every site's for a master, as a Gervaz table (see
+  The migration's admin page: a card for each installed source, read through the runs'
+  `:import_choices` (`:master_import_choices` for a master), the action an agent reads them with
+  too (`MishkaCmsMigration.Resources.Actions.ImportChoices`), and under them the runs of the admin's site, every site's for a master, as a Gervaz table (see
   `MishkaCmsMigration.MigrationRun` for its columns and row actions). The table follows the runs'
   PubSub notifications, which this page hands on to it.
 
@@ -76,13 +77,14 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
 
   @impl true
   def mount(_params, _session, socket) do
+    socket = assign_new(socket, :current_user, fn -> nil end)
+
     {:ok,
      socket
-     |> assign_new(:current_user, fn -> nil end)
      |> assign(
        page_title: gettext("Migration"),
        url_state: nil,
-       sources: Source.all(),
+       sources: sources(socket.assigns.current_user),
        expanded_id: nil
      )
      |> ActivityFeed.setup(
@@ -157,6 +159,17 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
     do: {:noreply, Flash.put(socket, kind, message)}
 
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp sources(%{site_id: nil} = user),
+    do: [actor: user] |> MishkaCmsMigration.master_import_choices() |> offered()
+
+  defp sources(%{site_id: site_id} = user),
+    do: [actor: user, tenant: site_id] |> MishkaCmsMigration.import_choices() |> offered()
+
+  defp sources(_nobody), do: []
+
+  defp offered({:ok, %{sources: sources}}), do: sources
+  defp offered({:error, _refused}), do: []
 
   defp new_run({:ok, source}, socket) do
     send_update(MishkaGervaz.Form.Web.Live,
