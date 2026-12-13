@@ -79,7 +79,7 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
         assert said(error) == sentence, address
       end
 
-      refute_received {^asked, _host}
+      refute_received {^asked, _host, _path}
       assert kept_files() == before
     end
 
@@ -92,34 +92,90 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
       on_exit(fn -> File.rm(run.connection["file"]) end)
 
       public = Resolver.public()
-      assert_received {^asked, ^public}
+      assert_received {^asked, ^public, _path}
       assert File.read!(run.connection["file"]) == @export
       assert Path.dirname(run.connection["file"]) == SourceFile.files_dir()
     end
 
-    test "is refused to an agent when it answers another kind of file or sends the request on",
+    test "is refused to an agent when it answers another kind of file", ctx do
+      before = kept_files()
+      asked = serve(&Plug.Conn.send_resp(&1, 200, @export))
+
+      assert {:error, %Ash.Error.Invalid{errors: [%{field: :file_address} = error]}} =
+               file_run(ctx, "https://files.example.com/export.xml", context: @hub)
+
+      assert said(error) == "The address answered a kind of file that is not accepted here."
+      assert_received {^asked, _public, _path}
+      assert kept_files() == before
+    end
+
+    test "follows an agent's redirect to another public host, asking it where it was checked",
+         ctx do
+      asked =
+        serve(fn
+          %{request_path: "/export.xml"} = conn ->
+            redirect(conn, "https://www.files.example.com/new/export.xml")
+
+          conn ->
+            xml(conn)
+        end)
+
+      assert {:ok, run} =
+               file_run(ctx, "https://files.example.com/export.xml", context: @hub)
+
+      on_exit(fn -> File.rm(run.connection["file"]) end)
+
+      public = Resolver.public()
+      assert_received {^asked, ^public, "/export.xml"}
+      assert_received {^asked, ^public, "/new/export.xml"}
+      assert File.read!(run.connection["file"]) == @export
+    end
+
+    test "is refused to an agent when a redirect sends it inside the server's network, asking it nothing",
          ctx do
       before = kept_files()
 
-      for {answer, sentence} <- [
-            {&Plug.Conn.send_resp(&1, 200, @export),
-             "The address answered a kind of file that is not accepted here."},
-            {&(&1
-               |> Plug.Conn.put_resp_header("location", "https://127.0.0.1/export.xml")
-               |> Plug.Conn.send_resp(302, "")),
-             "The address sends the request on too many times."}
-          ] do
-        asked = serve(answer)
+      for location <- ["https://127.0.0.1/export.xml", "https://inside.test/export.xml"] do
+        asked =
+          serve(fn
+            %{request_path: "/export.xml"} = conn -> redirect(conn, location)
+            conn -> xml(conn)
+          end)
 
         assert {:error, %Ash.Error.Invalid{errors: [%{field: :file_address} = error]}} =
                  file_run(ctx, "https://files.example.com/export.xml", context: @hub)
 
-        assert said(error) == sentence
-        assert_received {^asked, _public}
-        refute_received {^asked, _redirected}
+        assert said(error) == @private, location
+        assert_received {^asked, _public, "/export.xml"}
+        refute_received {^asked, _redirected, _path}
       end
 
       assert kept_files() == before
+    end
+
+    test "is refused to an agent after a third redirect", ctx do
+      asked = serve(&redirect(&1, "https://files.example.com/again#{&1.request_path}"))
+
+      assert {:error, %Ash.Error.Invalid{errors: [%{field: :file_address} = error]}} =
+               file_run(ctx, "https://files.example.com/export.xml", context: @hub)
+
+      assert said(error) == "The address sends the request on too many times."
+      assert asked |> requests() |> length() == 4
+    end
+
+    test "follows a person's redirect from http to https on a node that allows private addresses",
+         ctx do
+      asked =
+        serve(fn
+          %{scheme: :http} = conn -> redirect(conn, "https://localhost:8089/export.xml")
+          conn -> xml(conn)
+        end)
+
+      assert {:ok, run} = file_run(ctx, "http://localhost:8089/export.xml")
+      on_exit(fn -> File.rm(run.connection["file"]) end)
+
+      assert asked |> requests() |> length() == 2
+      assert File.read!(run.connection["file"]) == @export
     end
 
     test "is refused to a person on a node that does not allow private addresses", ctx do
@@ -133,7 +189,7 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
         assert said(error) == sentence, address
       end
 
-      refute_received {^asked, _host}
+      refute_received {^asked, _host, _path}
     end
 
     test "is downloaded as typed for a person on a node that allows private addresses", ctx do
@@ -142,7 +198,7 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
       assert {:ok, run} = file_run(ctx, "http://localhost:8089/export.xml")
       on_exit(fn -> File.rm(run.connection["file"]) end)
 
-      assert_received {^asked, "localhost"}
+      assert_received {^asked, "localhost", _path}
       assert File.read!(run.connection["file"]) == @export
     end
   end
@@ -186,25 +242,89 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
       assert_received {:wordpress_request, %{host: ^public, request_path: "/wp-json/"}}
     end
 
-    test "follows no redirect, so one to a private address is never asked", ctx do
+    test "follows an agent's redirect to the site's www host, asking it, and every later request, where it was checked",
+         ctx do
+      test = self()
+
+      Req.Test.stub(WordPress, fn
+        %{request_path: "/wp-json/"} = conn ->
+          send(test, {:wordpress_request, conn})
+          redirect(conn, "https://www.wp.example.com/new/wp-json/")
+
+        conn ->
+          MishkaCmsMigration.Test.WordPress.respond(conn, test)
+      end)
+
+      assert {:ok, _run} = wordpress_run(ctx, "https://wp.example.com", context: @hub)
+
+      public = Resolver.public()
+      assert_received {:wordpress_request, %{host: ^public, request_path: "/wp-json/"}}
+      assert_received {:wordpress_request, %{host: ^public, request_path: "/new/wp-json/"}}
+
+      assert_received {:wordpress_request,
+                       %{host: ^public, request_path: "/new/wp-json/wp/v2/users/me"} = signed}
+
+      assert Plug.Conn.get_req_header(signed, "authorization") != []
+    end
+
+    test "follows a person's redirect from http to https on a node that allows private addresses, and signs in there",
+         ctx do
+      test = self()
+
+      Req.Test.stub(WordPress, fn
+        %{scheme: :http} = conn ->
+          send(test, {:wordpress_request, conn})
+          redirect(conn, "https://localhost:8089" <> conn.request_path)
+
+        conn ->
+          MishkaCmsMigration.Test.WordPress.respond(conn, test)
+      end)
+
+      assert {:ok, _run} = wordpress_run(ctx, "http://localhost:8089")
+
+      assert_received {:wordpress_request, %{scheme: :http, request_path: "/wp-json/"}}
+      assert_received {:wordpress_request, %{scheme: :https, request_path: "/wp-json/"}}
+
+      assert_received {:wordpress_request,
+                       %{scheme: :https, request_path: "/wp-json/wp/v2/users/me"} = signed}
+
+      assert Plug.Conn.get_req_header(signed, "authorization") != []
+      refute_received {:wordpress_request, %{scheme: :http}}
+    end
+
+    test "refuses an agent's redirect inside the server's network without asking it", ctx do
+      test = self()
+
+      for location <- ["https://127.0.0.1/wp-json/", "https://inside.test/wp-json/"] do
+        Req.Test.stub(WordPress, fn conn ->
+          send(test, {:wordpress_request, conn})
+          redirect(conn, location)
+        end)
+
+        assert {:error, %Ash.Error.Invalid{errors: [%{field: :connection} = error]}} =
+                 wordpress_run(ctx, "https://wp.example.com", context: @hub)
+
+        assert said(error) == @private, location
+
+        public = Resolver.public()
+        assert_received {:wordpress_request, %{host: ^public}}
+        refute_received {:wordpress_request, _redirected}
+      end
+    end
+
+    test "refuses an agent's fourth redirect", ctx do
       test = self()
 
       Req.Test.stub(WordPress, fn conn ->
         send(test, {:wordpress_request, conn})
-
-        conn
-        |> Plug.Conn.put_resp_header("location", "https://127.0.0.1/wp-json/")
-        |> Plug.Conn.send_resp(301, "")
+        redirect(conn, "https://wp.example.com/again" <> conn.request_path)
       end)
 
       assert {:error, %Ash.Error.Invalid{errors: [%{field: :connection} = error]}} =
                wordpress_run(ctx, "https://wp.example.com", context: @hub)
 
-      assert said(error) == "No WordPress site answers at this address."
-
-      public = Resolver.public()
-      assert_received {:wordpress_request, %{host: ^public}}
-      refute_received {:wordpress_request, _redirected}
+      assert said(error) == "The address sends the request on too many times."
+      assert :wordpress_request |> requests() |> length() == 4
     end
 
     test "is refused to a person on a node that does not allow private addresses, and a public one is asked where it was checked",
@@ -297,11 +417,23 @@ defmodule MishkaCmsMigration.SafeAddressesTest do
     asked = make_ref()
 
     Req.Test.stub(SourceFile, fn conn ->
-      send(test, {asked, conn.host})
+      send(test, {asked, conn.host, conn.request_path})
       answer.(conn)
     end)
 
     asked
+  end
+
+  defp redirect(conn, location),
+    do: conn |> Plug.Conn.put_resp_header("location", location) |> Plug.Conn.send_resp(302, "")
+
+  defp requests(tag) do
+    receive do
+      {^tag, _host, _path} = request -> [request | requests(tag)]
+      {^tag, _conn} = request -> [request | requests(tag)]
+    after
+      0 -> []
+    end
   end
 
   defp xml(conn),

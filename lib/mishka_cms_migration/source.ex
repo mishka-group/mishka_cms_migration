@@ -121,8 +121,9 @@ defmodule MishkaCmsMigration.Source do
   `reach/2` says, which checks the address with the core's `MishkaCmsCore.Runtime.SafeFetch`: an
   `https` address with no user name or password, whose host resolves only to public addresses, and
   the connection is made to the address that was checked, so a name that resolves elsewhere the
-  second time reaches nothing. A refusal is `{:unsafe_address, sentence}`, shown to the admin in
-  SafeFetch's own words. The export file a run is handed by its address
+  second time reaches nothing. Up to three redirects are followed, each address checked again
+  and connected to where it was checked (`client/2`). A refusal is `{:unsafe_address, sentence}`,
+  shown to the admin in SafeFetch's own words. The export file a run is handed by its address
   (`MishkaCmsMigration.Resources.Changes.SourceFile`) and the files an import downloads
   (`MishkaCmsMigration.Targets.CmsMedia`) are held to the same rule.
 
@@ -142,9 +143,12 @@ defmodule MishkaCmsMigration.Source do
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias MishkaCmsCore.Runtime.SafeFetch
+  alias MishkaCmsMigration.Source.Refused
   alias MishkaInstaller.Event.Event
 
   @event "migration:sources"
+  @redirects [301, 302, 303, 307, 308]
+  @max_redirects 3
 
   @typedoc "What a source keeps between calls once connected: a client, a parsed file, a cursor."
   @type conn :: term()
@@ -451,6 +455,101 @@ defmodule MishkaCmsMigration.Source do
   def checked?(agent?),
     do: agent? or not Application.get_env(:mishka_cms_migration, :allow_private_addresses, false)
 
+  @doc """
+  A `Req` request with `target` (`reach/2`) as its base, for a source that reads a site: it
+  retries nothing and follows up to three redirects itself, each only once `reach/2` allows its
+  address for the same `connection`, and then connects where that one was checked. A redirect
+  that leaves the host, the scheme or the port drops the request's credentials, as `Req` does.
+
+      {:ok, target} <- MishkaCmsMigration.Source.reach(url, connection)
+      req = MishkaCmsMigration.Source.client(target, connection)
+
+  A redirect `reach/2` refuses, and a fourth one, answer `{:error,
+  %MishkaCmsMigration.Source.Refused{reason: {:unsafe_address, sentence}}}` without asking it. A
+  response reached through a redirect keeps where it was answered under the private key
+  `:reached`, `%{url: url, connect_options: options}`, so a source can ask its next requests
+  there.
+  """
+  @spec client(%{url: String.t(), connect_options: keyword()}, map()) :: Req.Request.t()
+  def client(target, connection),
+    do:
+      [
+        base_url: target.url,
+        connect_options: target.connect_options,
+        redirect: false,
+        retry: false
+      ]
+      |> Req.new()
+      |> Req.Request.put_private(:agent?, Map.get(connection, :agent?, false))
+      |> Req.Request.append_response_steps(checked_redirect: &redirected/1)
+
+  defp redirected({request, %Req.Response{status: status} = response})
+       when status in @redirects do
+    case Req.Response.get_header(response, "location") do
+      [location | _] -> request |> named() |> URI.merge(location) |> hop(request)
+      [] -> {request, response}
+    end
+  end
+
+  defp redirected(answered), do: answered
+
+  defp hop(location, request) do
+    hops = Req.Request.get_private(request, :hops, 0)
+
+    with true <- hops < @max_redirects,
+         {:ok, target} <-
+           location |> URI.to_string() |> reach(%{agent?: request.private.agent?}) do
+      {hopped, answer} =
+        request
+        |> Req.Request.drop_options([:params, :path_params])
+        |> trusted(named(request), location)
+        |> Map.replace!(:url, URI.parse(target.url))
+        |> Req.Request.put_option(:connect_options, target.connect_options)
+        |> Req.Request.put_private(:hops, hops + 1)
+        |> Req.Request.run_request()
+
+      Req.Request.halt(hopped, answered_at(answer, hopped))
+    else
+      false ->
+        Req.Request.halt(
+          request,
+          Refused.exception(
+            reason:
+              {:unsafe_address,
+               dgettext("errors", "The address sends the request on too many times.")}
+          )
+        )
+
+      {:error, reason} ->
+        Req.Request.halt(request, Refused.exception(reason: reason))
+    end
+  end
+
+  defp named(request),
+    do: %{
+      request.url
+      | host: Keyword.get(request.options[:connect_options] || [], :hostname, request.url.host)
+    }
+
+  defp trusted(request, %URI{host: host, scheme: scheme, port: port}, %URI{
+         host: host,
+         scheme: scheme,
+         port: port
+       }),
+       do: request
+
+  defp trusted(request, _from, _to),
+    do: request |> Req.Request.delete_header("authorization") |> Req.Request.delete_option(:auth)
+
+  defp answered_at(%Req.Response{} = response, request),
+    do:
+      Req.Response.put_private(response, :reached, %{
+        url: URI.to_string(%{request.url | query: nil}),
+        connect_options: request.options[:connect_options] || []
+      })
+
+  defp answered_at(refused, _request), do: refused
+
   defp reached(false, url), do: {:ok, %{url: url, connect_options: []}}
 
   defp reached(true, url) do
@@ -646,4 +745,16 @@ defmodule MishkaCmsMigration.Source.Item do
   defp naive({:error, _reason}, field), do: {:error, field, "must be an ISO 8601 date and time"}
 
   defp piece(piece), do: {piece.html, piece.name, piece.attrs, piece.raw}
+end
+
+defmodule MishkaCmsMigration.Source.Refused do
+  @moduledoc """
+  A request `MishkaCmsMigration.Source.client/2` did not make: a redirect to an address
+  `MishkaCmsMigration.Source.reach/2` refuses, or one redirect too many. `reason` is
+  `{:unsafe_address, sentence}`, the reason a source answers `connect/2` with.
+  """
+  defexception [:reason]
+
+  @impl true
+  def message(%{reason: {:unsafe_address, sentence}}), do: sentence
 end

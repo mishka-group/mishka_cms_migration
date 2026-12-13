@@ -70,13 +70,18 @@ defmodule MishkaCmsMigration.Test.WordPress do
   @spec stub!(map()) :: :ok
   def stub!(answers \\ %{}) do
     test = self()
-    answers = Map.merge(@site, answers)
+    Req.Test.stub(@source, &respond(&1, test, answers))
+  end
 
-    Req.Test.stub(@source, fn conn ->
-      conn = fetch_query_params(conn)
-      send(test, {:wordpress_request, conn})
-      answer(conn, found(answers, path(conn), page(conn.query_params)))
-    end)
+  @doc """
+  What `stub!/1` answers `conn` with, telling `test` of the request: for a test's own stub that
+  answers some requests itself, such as a redirect, and the rest as the recorded site does.
+  """
+  @spec respond(Plug.Conn.t(), pid(), map()) :: Plug.Conn.t()
+  def respond(conn, test, answers \\ %{}) do
+    conn = fetch_query_params(conn)
+    send(test, {:wordpress_request, conn})
+    answer(conn, found(Map.merge(@site, answers), path(conn), page(conn.query_params)))
   end
 
   @doc "The answers the recorded site gives by default, by path."

@@ -30,11 +30,12 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
       runs before `CheckConnection`'s connect when it comes first in the action, copies it into
       `files_dir/0` as `<uuid>.xml`.
     * `file_address` — an `http` or `https` address whose path ends in an extension the window's
-      upload accepts (`.xml`), downloaded into `files_dir/0`: no redirect is followed, no request
-      is tried twice, and the download stops once it passes the upload's size limit. The address
-      is checked as every address a source reaches is (see "Safe addresses" in
-      `MishkaCmsMigration.Source`): `MishkaCmsCore.Runtime.SafeFetch.download/2` refuses one that
-      is not `https` or points inside a private network, and a file it answers that is not
+      upload accepts (`.xml`), downloaded into `files_dir/0`: up to three redirects are followed,
+      no request is tried twice, and the download stops once it passes the upload's size limit.
+      The address, and each address a redirect sends it on to, is checked as every address a
+      source reaches is (see "Safe addresses" in `MishkaCmsMigration.Source`):
+      `MishkaCmsCore.Runtime.SafeFetch.download/2` refuses one that is not `https` or points
+      inside a private network, asking it nothing, and a file it answers that is not
       `application/xml`, `text/xml` or `application/rss+xml`, unless the node allows private
       addresses and no agent asked (a context with `shared.hub`), when it is downloaded as typed.
     * `file_content` — the file's bytes, base64-encoded, written into `files_dir/0` once decoded.
@@ -68,6 +69,7 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
 
   @handovers [:file, :file_address, :file_content]
   @types ["application/xml", "text/xml", "application/rss+xml"]
+  @max_redirects 3
 
   @not_kept dgettext_noop("errors", "The file could not be kept on the server: %{reason}.")
   @once dgettext_noop(
@@ -228,7 +230,7 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
     |> SafeFetch.download(
       max_bytes: upload.max_file_size,
       content_types: @types,
-      max_redirects: 0,
+      max_redirects: @max_redirects,
       req_options: req_options()
     )
     |> moved(copy)
@@ -255,7 +257,7 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
   defp requested(file, uri, limit) do
     [
       url: URI.to_string(uri),
-      redirect: false,
+      max_redirects: @max_redirects,
       retry: false,
       into: &part(&1, &2, file, limit)
     ]
@@ -263,6 +265,10 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
     |> Req.merge(req_options())
     |> Req.get()
   end
+
+  defp part({:data, _data}, {request, %Req.Response{status: status} = response}, _file, _limit)
+       when status != 200,
+       do: {:cont, {request, response}}
 
   defp part({:data, data}, {request, response}, file, limit) do
     size = Req.Response.get_private(response, :size, 0) + byte_size(data)
