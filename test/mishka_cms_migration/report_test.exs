@@ -9,6 +9,8 @@ defmodule MishkaCmsMigration.ReportTest do
   """
   use ExUnit.Case, async: true
 
+  import MishkaCmsCore.Test.Text, only: [unmarked: 1]
+
   alias MishkaCmsMigration.{MigrationItem, MigrationRun, Report}
 
   defp add_many(report, kind, ids, outcome),
@@ -68,37 +70,41 @@ defmodule MishkaCmsMigration.ReportTest do
   end
 
   test "an entry's reason reads in words, each of its parts, and a reason of the CMS as it is" do
-    assert MigrationRun.reason_label("draft_from_pending; unconverted: acme/callout, gallery") ==
+    assert unmarked(
+             MigrationRun.reason_label("draft_from_pending; unconverted: acme/callout, gallery")
+           ) ==
              "Pending review at the source, so a draft; kept as text: acme/callout, gallery"
 
-    assert MigrationRun.reason_label("draft_from_password") ==
+    assert unmarked(MigrationRun.reason_label("draft_from_password")) ==
              "Password-protected at the source, so a draft"
 
-    assert MigrationRun.reason_label("title: is required; slug: is required") ==
+    assert unmarked(MigrationRun.reason_label("title: is required; slug: is required")) ==
              "title: is required; slug: is required"
 
     label =
-      MigrationRun.reason_label(
-        "frames_allowed: https://www.youtube.com, https://player.vimeo.com"
+      unmarked(
+        MigrationRun.reason_label(
+          "frames_allowed: https://www.youtube.com, https://player.vimeo.com"
+        )
       )
 
     assert label =~ "https://www.youtube.com, https://player.vimeo.com"
     refute label =~ "frames_allowed"
 
     for code <- ~w(player_not_allowed waits_for_admin player_left_out),
-        do: refute(MigrationRun.reason_label(code) == code)
+        do: refute(unmarked(MigrationRun.reason_label(code)) == code)
   end
 
   test "every conflict an admin may answer is named in words, as a Decisions card says it" do
     for code <- MigrationItem.conflict_codes(),
-        do: assert(MigrationRun.reason_label(code) != code, "#{code} has no words")
+        do: assert(unmarked(MigrationRun.reason_label(code)) != code, "#{code} has no words")
   end
 
   test "a comment left out, or written as a guest's, says why in words" do
     for code <- ~w(page_comment not_a_comment spam_or_trash guest_email_dropped),
-        do: refute(MigrationRun.reason_label(code) == code)
+        do: refute(unmarked(MigrationRun.reason_label(code)) == code)
 
-    assert MigrationRun.reason_label("guest_comment: Sara") =~ "Sara"
+    assert unmarked(MigrationRun.reason_label("guest_comment: Sara")) =~ "Sara"
     assert MigrationRun.kind_label("comment") == "Comments"
   end
 end

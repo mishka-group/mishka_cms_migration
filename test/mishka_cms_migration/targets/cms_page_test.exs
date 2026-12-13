@@ -259,7 +259,7 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
                "26" => {:skipped, "parent_missing: Team (#25)"}
              } = outcomes(run)
 
-      assert MigrationRun.reason_label("parent_missing: Team (#25)", "page") =~
+      assert unmarked(MigrationRun.reason_label("parent_missing: Team (#25)", "page")) =~
                "Team (#25) is not imported yet: import it first"
     end
 

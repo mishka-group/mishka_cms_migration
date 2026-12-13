@@ -115,9 +115,9 @@ defmodule MishkaCmsMigration.Targets.LanguagesTest do
 
   defp options(site, kind, source_id),
     do:
-      MigrationItem.decision_options(%{
-        form: %Phoenix.HTML.Form{data: item(site, kind, source_id)}
-      })
+      %{form: %Phoenix.HTML.Form{data: item(site, kind, source_id)}}
+      |> MigrationItem.decision_options()
+      |> Enum.map(fn {label, value} -> {unmarked(label), value} end)
 
   @weekend ["A Weekend in Isfahan", "آخر هفته‌ای در اصفهان"]
   @story ["Our Story", "داستان ما"]
@@ -353,10 +353,10 @@ defmodule MishkaCmsMigration.Targets.LanguagesTest do
                "124" => {:created, nil}
              } = outcomes(run, "post")
 
-      assert MigrationRun.reason_label("translation_of: A Weekend in Isfahan (en)") ==
+      assert unmarked(MigrationRun.reason_label("translation_of: A Weekend in Isfahan (en)")) ==
                "Translation of A Weekend in Isfahan (en)"
 
-      assert MigrationRun.reason_label("translations: fa") =~ "Persian"
+      assert unmarked(MigrationRun.reason_label("translations: fa")) =~ "Persian"
       assert BlogPost |> Ash.read!(tenant: site.id, authorize?: false) == []
     end
   end
@@ -382,7 +382,7 @@ defmodule MishkaCmsMigration.Targets.LanguagesTest do
                {"Leave this translation out", "leave_out"}
              ]
 
-      assert MigrationRun.reason_label("language_missing: fa") =~ "Persian"
+      assert unmarked(MigrationRun.reason_label("language_missing: fa")) =~ "Persian"
 
       run = import!(run, admin)
 
@@ -564,7 +564,7 @@ defmodule MishkaCmsMigration.Targets.LanguagesTest do
                {"Wait, to import the site's export file instead", "keep"}
              ]
 
-      assert MigrationRun.reason_label("language_unknown") =~ "export file"
+      assert unmarked(MigrationRun.reason_label("language_unknown")) =~ "export file"
     end
 
     test "Import it in the site's main language writes it so, and Wait leaves it for the export",
@@ -612,7 +612,7 @@ defmodule MishkaCmsMigration.Targets.LanguagesTest do
       run = import_items!(run, admin, ["26"])
       assert %{reason: "parent_undecided: Team (#25)"} = item(site, "page", "26")
 
-      words = MigrationRun.reason_label("parent_undecided: Team (#25)", "page")
+      words = unmarked(MigrationRun.reason_label("parent_undecided: Team (#25)", "page"))
       assert words =~ "Team (#25) needs your decision"
 
       decide!(site, admin, "page", "25", "import")
@@ -662,7 +662,7 @@ defmodule MishkaCmsMigration.Targets.LanguagesTest do
       assert %{outcome: :undecided, target_id: nil} = item(site, "page", "24")
       assert %{outcome: :skipped, target_id: nil} = item(site, "page", "25")
 
-      assert MigrationRun.reason_label("without_parent: Team (#25)", "page") =~
+      assert unmarked(MigrationRun.reason_label("without_parent: Team (#25)", "page")) =~
                "without its parent Team (#25)"
 
       assert run.status == :done

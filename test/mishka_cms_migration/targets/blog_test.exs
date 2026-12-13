@@ -663,8 +663,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
                {"Leave it archived, and import what names it without it", "leave_out"}
              ]
 
-      assert MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}}) ==
-               MigrationRun.reason_label("archived_in_cms")
+      assert unmarked(MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}})) ==
+               unmarked(MigrationRun.reason_label("archived_in_cms"))
 
       refute is_map_key(blog(Tag, site), "Gutenberg")
     end
@@ -730,10 +730,10 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
       item = item!(site, "tag", @gutenberg)
       assert MigrationItem.conflict(item) == "deleted_in_cms"
 
-      assert MigrationRun.reason_label(item.reason, item.source_kind) ==
+      assert unmarked(MigrationRun.reason_label(item.reason, item.source_kind)) ==
                "This tag was deleted in Mishka CMS after it was imported"
 
-      assert MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}}) ==
+      assert unmarked(MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}})) ==
                "This tag was deleted in Mishka CMS after it was imported"
 
       refute is_map_key(blog(Tag, site), "Gutenberg")
@@ -967,7 +967,7 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
          %{site: site, admin: admin} do
       run = imported!(site, admin, %{authors: "create"})
       count = PasswordNotice.created(run, admin)
-      html = render_component(&PasswordNotice.run/1, count: count)
+      html = unmarked(render_component(&PasswordNotice.run/1, count: count))
 
       assert count == map_size(emails("users"))
 

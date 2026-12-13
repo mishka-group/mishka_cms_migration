@@ -52,7 +52,7 @@ defmodule MishkaCmsMigration.StepsTest do
       assert [told] = feed(admin)
       assert told.type == "migration:dry_run:finished"
       assert told.title == "Dry run finished"
-      assert told.body == "Dry run of old.example.com finished: 3 created."
+      assert unmarked(told.body) == "Dry run of old.example.com finished: 3 created."
       assert told.link == "/admin/dashboard/migration"
       assert told.severity == :success
       assert told.metadata["run_id"] == run.id
@@ -67,7 +67,7 @@ defmodule MishkaCmsMigration.StepsTest do
       assert [import, dry_run] = feed(admin)
       assert dry_run.type == "migration:dry_run:finished"
       assert import.type == "migration:import:finished"
-      assert import.body == "Import of old.example.com finished: 3 created, 1 skipped."
+      assert unmarked(import.body) == "Import of old.example.com finished: 3 created, 1 skipped."
 
       for told <- [import, dry_run],
           text <- [told.title, told.body, inspect(told.metadata)],
@@ -78,7 +78,9 @@ defmodule MishkaCmsMigration.StepsTest do
       counts = %{created: 1029, updated: 0, skipped: 74, failed: 0, undecided: 565}
 
       for step <- [:dry_run_finished, :import_finished] do
-        assert Steps.sentence(step, %{source_host: "localhost:8090", counts: counts, reason: nil}) =~
+        assert step
+               |> Steps.sentence(%{source_host: "localhost:8090", counts: counts, reason: nil})
+               |> unmarked() =~
                  "1,029 created, 74 skipped, 565 needed your decision."
       end
     end
@@ -86,7 +88,8 @@ defmodule MishkaCmsMigration.StepsTest do
     test "of a source with nothing to move says so", %{site: site, admin: admin} do
       site |> create_run!(admin, %{}) |> dry_run!(admin)
 
-      assert [%{body: "Dry run of old.example.com finished: nothing to move."}] = feed(admin)
+      assert [%{body: body}] = feed(admin)
+      assert unmarked(body) == "Dry run of old.example.com finished: nothing to move."
     end
 
     test "tells the run's user and the admin who pressed it, and no other admin of the site", %{
@@ -119,7 +122,7 @@ defmodule MishkaCmsMigration.StepsTest do
       assert told.type == "migration:dry_run:failed"
       assert told.severity == :error
 
-      assert told.body ==
+      assert unmarked(told.body) ==
                "Dry run of old.example.com failed: The source refused the user or the password."
     end
 
@@ -144,7 +147,7 @@ defmodule MishkaCmsMigration.StepsTest do
 
       assert [told, %{type: "migration:dry_run:finished"}] = feed(admin)
       assert told.type == "migration:import:failed"
-      assert told.body =~ "Import of old.example.com failed: "
+      assert unmarked(told.body) =~ "Import of old.example.com failed: "
       assert told.body =~ "timed out"
     end
   end
@@ -161,7 +164,7 @@ defmodule MishkaCmsMigration.StepsTest do
 
       assert [told, %{type: "migration:dry_run:finished"}] = feed(admin)
       assert told.type == "migration:import:cancelled"
-      assert told.body == "Import of old.example.com was cancelled."
+      assert unmarked(told.body) == "Import of old.example.com was cancelled."
       assert told.severity == :warn
       assert feed(canceller) == []
     end

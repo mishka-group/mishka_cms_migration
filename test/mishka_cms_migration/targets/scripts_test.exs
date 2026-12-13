@@ -75,7 +75,7 @@ defmodule MishkaCmsMigration.Targets.ScriptsTest do
       assert outcomes(run, "page")["1"] == {:undecided, @conflict}
       assert item(site, "page", "1").plan_reason == @conflict
 
-      assert MigrationRun.reason_label(@conflict) ==
+      assert unmarked(MigrationRun.reason_label(@conflict)) ==
                "Contains scripts or inline event handlers: onclick on a, script"
 
       assert outcomes(import!(run, admin), "page")["1"] == {:undecided, @conflict}

@@ -9,6 +9,8 @@ defmodule MishkaCmsMigration.MigrationItemTest do
   """
   use ExUnit.Case, async: true
 
+  import MishkaCmsCore.Test.Text, only: [unmarked: 1]
+
   alias MishkaCmsMigration.{MigrationItem, MigrationRun}
 
   defp item(source_id, fields \\ %{}),
@@ -51,7 +53,7 @@ defmodule MishkaCmsMigration.MigrationItemTest do
 
       assert MigrationItem.waits_for_parent(waiting) == "ancestor_undecided: Page 24 (#24)"
 
-      assert MigrationRun.reason_label(MigrationItem.waits_for_parent(waiting), "page") =~
+      assert unmarked(MigrationRun.reason_label(MigrationItem.waits_for_parent(waiting), "page")) =~
                "Page 24 (#24), above its parent, needs your decision"
 
       not_listed = %MigrationItem{id: nil, source_kind: "page", source_id: "9"}

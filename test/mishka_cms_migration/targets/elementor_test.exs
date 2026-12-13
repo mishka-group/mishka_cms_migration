@@ -329,7 +329,9 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
 
       contact = item(site, @contact)
       assert MigrationItem.conflict(contact) == "unsupported_widgets"
-      assert MigrationRun.reason_label(@widgets) =~ "form, google_maps, image-carousel, slides"
+
+      assert unmarked(MigrationRun.reason_label(@widgets)) =~
+               "form, google_maps, image-carousel, slides"
 
       assert MigrationItem.decision_options(%{form: %Phoenix.HTML.Form{data: contact}}) == [
                {"Import with the fallback HTML for those parts", "import"},
@@ -392,7 +394,7 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
       fallback = "fallback_html: google_maps, image-carousel; no_fallback: form, slides"
       assert outcomes(imported!(site, admin), "page")[@contact] == {:created, fallback}
 
-      assert MigrationRun.reason_label(fallback) ==
+      assert unmarked(MigrationRun.reason_label(fallback)) ==
                "Imported with the fallback HTML for google_maps, image-carousel, as you decided; no fallback available for form, slides, so they are left out"
 
       contact = pages(site)["/elementor-contact"]
