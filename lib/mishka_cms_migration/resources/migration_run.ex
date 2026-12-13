@@ -166,6 +166,12 @@ defmodule MishkaCmsMigration.MigrationRun do
   `"file"` a caller types in the connection is always dropped, so a run only ever names a file it
   was handed.
 
+  A caller with no window, such as an agent through the CMS hub, hands the file over by its
+  address (`file_address`, downloaded straight into that folder) or as its bytes, base64-encoded
+  (`file_content`), one of the three ways and only one. Either is held to the window's upload: an
+  `.xml` address, at most 100 MB, and the source reads it as it reads an upload, so a file that is
+  not its export is refused on `file` in the same words.
+
   That folder is outside the one the CMS serves (`MishkaCmsCore.Runtime.Media.static_dir/0`) and
   readable by the CMS's own user alone, so the export, with its drafts, private posts and
   commenters' addresses, is never public. The file is deleted once an admin cancels the run
@@ -1177,6 +1183,20 @@ defmodule MishkaCmsMigration.MigrationRun do
         description "The file a source that reads one is handed: the form's staged upload"
       end
 
+      argument :file_address, :string do
+        allow_nil? true
+
+        description "The address the export file is downloaded from, for a source that reads one: http or https, an .xml file of up to 100 MB"
+      end
+
+      argument :file_content, :string do
+        allow_nil? true
+        sensitive? true
+        constraints trim?: false
+
+        description "The export file's bytes, base64-encoded, for a source that reads one: up to 100 MB once decoded"
+      end
+
       argument :bring, :map do
         allow_nil? true
         description "The switches of what the run brings, folded into its options"
@@ -1215,6 +1235,20 @@ defmodule MishkaCmsMigration.MigrationRun do
       argument :file, {:array, :map} do
         allow_nil? true
         description "The file a source that reads one is handed: the form's staged upload"
+      end
+
+      argument :file_address, :string do
+        allow_nil? true
+
+        description "The address the export file is downloaded from, for a source that reads one: http or https, an .xml file of up to 100 MB"
+      end
+
+      argument :file_content, :string do
+        allow_nil? true
+        sensitive? true
+        constraints trim?: false
+
+        description "The export file's bytes, base64-encoded, for a source that reads one: up to 100 MB once decoded"
       end
 
       argument :bring, :map do

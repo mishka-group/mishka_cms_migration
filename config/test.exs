@@ -31,6 +31,11 @@ config :mishka_cms_migration, MishkaCmsMigration.Targets.CmsMedia,
 config :mishka_cms_migration, MishkaCmsMigration.Targets.CmsStylesheet,
   req_options: [plug: {Req.Test, MishkaCmsMigration.Sources.WordPress}]
 
+# An export file a run is handed by its address is downloaded from a stub of its own, which a test
+# answers with the file it hands over.
+config :mishka_cms_migration, MishkaCmsMigration.Resources.Changes.SourceFile,
+  req_options: [plug: {Req.Test, MishkaCmsMigration.Resources.Changes.SourceFile}]
+
 # The files an import stores go under `tmp/`, which `test_helper.exs` empties before each run; the
 # rows that name them are rolled back with each test.
 config :mishka_cms_core,

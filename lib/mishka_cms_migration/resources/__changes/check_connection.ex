@@ -20,7 +20,8 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
   source reads no host from is refused as `:invalid_address`. For a source that reads a file
   (`c:MishkaCmsMigration.Source.file?/0`) it is an error on the run's `file`, the form's upload,
   instead: `:no_file` when the run was handed none and `:unreadable_file` when the source reads no
-  host from it, both put in words as well. A run of a source that is not installed is left to
+  host from it, both put in words as well. A file `MishkaCmsMigration.Resources.Changes.SourceFile`
+  already refused, such as an address that did not answer, keeps its own error alone. A run of a source that is not installed is left to
   `MishkaCmsMigration.Resources.Validations.SourceInstalled`.
 
       create :create do
@@ -67,6 +68,8 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
 
   @other dgettext_noop("errors", "Could not connect to %{source}: %{reason}.")
 
+  @handovers [:file, :file_address, :file_content]
+
   @impl true
   def change(changeset, _opts, _context) do
     changeset
@@ -93,6 +96,14 @@ defmodule MishkaCmsMigration.Resources.Changes.CheckConnection do
     do: Ash.Changeset.force_change_attribute(changeset, :source_host, host)
 
   defp host_from(_none, source, changeset),
+    do: changeset.errors |> Enum.any?(&handover_refused?/1) |> unhosted(source, changeset)
+
+  defp handover_refused?(%{field: field}), do: field in @handovers
+  defp handover_refused?(_error), do: false
+
+  defp unhosted(true, _source, changeset), do: changeset
+
+  defp unhosted(false, source, changeset),
     do: Ash.Changeset.add_error(changeset, refused(source, unread(source.file?(), changeset)))
 
   defp unread(false, _changeset), do: :invalid_address
