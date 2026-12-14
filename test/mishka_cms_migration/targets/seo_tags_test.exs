@@ -65,4 +65,26 @@ defmodule MishkaCmsMigration.Targets.SeoTagsTest do
     refute Seo.tag_value(tags(Map.delete(seo, "twitter_image_id")), "twitter:image")
     refute Seo.tag_value(tags(seo, 5), "twitter:image")
   end
+
+  test "a tag the core's head refuses is left out, and the report names it" do
+    seo = %{
+      "description" => "Kept",
+      "canonical" => "javascript:alert(1)",
+      "twitter_image" => "https://cdn.example.test/a.jpg"
+    }
+
+    stored = tags(seo)
+
+    assert Seo.tag_value(stored, "description") == "Kept"
+    assert Seo.tag_value(stored, "twitter:image") == "https://cdn.example.test/a.jpg"
+    refute Seo.tag_value(stored, "canonical")
+
+    {:ok, item} = Item.build(%{kind: "page", source_id: "1", title: "T", attrs: %{"seo" => seo}})
+
+    assert SeoTags.note(item, @context) ==
+             ~s|head_tags_left_out: <link href="javascript:alert(1)">|
+
+    assert SeoTags.note(%{item | attrs: %{"seo" => Map.delete(seo, "canonical")}}, @context) ==
+             nil
+  end
 end

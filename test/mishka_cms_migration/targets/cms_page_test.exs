@@ -546,6 +546,25 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
     end
   end
 
+  describe "a head tag the core refuses" do
+    test "is left out and the page is still imported, the report naming it", %{
+      site: site,
+      admin: admin
+    } do
+      seo = %{"description" => "Kept", "canonical" => "javascript:alert(1)"}
+
+      run = fake_pages!(site, admin, [row(1, %{"seo" => seo})])
+
+      assert %{"1" => {:created, ~s|head_tags_left_out: <link href="javascript:alert(1)">|}} =
+               outcomes(run)
+
+      tags = Seo.stored_tags(pages(site)["/page-1"].seo_tags)
+
+      assert Seo.tag_value(tags, "description") == "Kept"
+      refute Seo.tag_value(tags, "canonical")
+    end
+  end
+
   describe "links to pages" do
     defp relink_context(site, admin),
       do: %{source_host: "localhost:8089", actor: admin, site_id: site.id}

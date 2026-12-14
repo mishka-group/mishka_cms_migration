@@ -116,6 +116,8 @@ if Code.ensure_loaded?(MishkaBlog.BlogPost) do
     post's `seo_tags` (`MishkaCmsMigration.Targets.Helpers.SeoTags`): its title, description,
     robots, share image, a canonical address on another site, and the social and Twitter title,
     description, image and card when they say something else than the page's own (see the helper).
+    A tag the core's head refuses, such as a `javascript:` canonical, is left out and the post is
+    still written; the report names it (`"head_tags_left_out: <markup>"`).
     A share image that is the post's
     featured image is left out: the post's page then shows the core's share card, which draws the
     featured image with the post's title, where a stored `og:image` would replace the card. The
@@ -324,7 +326,8 @@ if Code.ensure_loaded?(MishkaBlog.BlogPost) do
         Widgets.note(item, context),
         Scripts.note(item, context),
         CmsMedia.srcset_note(item, context),
-        Frames.note(item, context)
+        Frames.note(item, context),
+        SeoTags.note(item, context)
       ]
       |> Enum.reject(&is_nil/1)
       |> noted()

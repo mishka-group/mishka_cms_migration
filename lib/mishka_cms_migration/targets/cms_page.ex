@@ -112,7 +112,9 @@ defmodule MishkaCmsMigration.Targets.CmsPage do
 
   Its `"seo"`, what Yoast SEO or Rank Math kept for it (the WordPress source reads it), is the
   page's `seo_tags` (`MishkaCmsMigration.Targets.Helpers.SeoTags`): its title, description, robots,
-  share image, as the Media file it was imported as, and a canonical address on another site.
+  share image, as the Media file it was imported as, and a canonical address on another site. A tag
+  the core's head refuses, such as a `javascript:` canonical, is left out and the page is still
+  written; the report names it (`"head_tags_left_out: <markup>"`).
 
   ## Its videos
 
@@ -242,7 +244,8 @@ defmodule MishkaCmsMigration.Targets.CmsPage do
         Widgets.note(item, context),
         Scripts.note(item, context),
         CmsMedia.srcset_note(item, context),
-        Frames.note(item, context)
+        Frames.note(item, context),
+        SeoTags.note(item, context)
       ]
       |> Enum.reject(&is_nil/1)
       |> noted()

@@ -19,8 +19,8 @@ defmodule MishkaCmsMigration.Test.Plugins.FakeSource do
 
     * `"id"` — the source id; `"title"`, `"modified"` — the item's title and modified time;
     * `"parent"` — the source id of the item of its kind it sits under;
-    * `"from"`, `"to"`, `"path"`, `"gate"`, `"explode"`, `"slug"`, `"description"` — the item's
-      `attrs`;
+    * `"from"`, `"to"`, `"path"`, `"gate"`, `"explode"`, `"slug"`, `"description"`, `"seo"` — the
+      item's `attrs`;
     * `"content"` — the item's content pieces, as they are;
     * every other field — the item's `extra`, the fields the CMS has no home for;
     * `"unreadable" => true` — refused by `normalize/3`; a row that is not a map makes it raise.
@@ -33,7 +33,7 @@ defmodule MishkaCmsMigration.Test.Plugins.FakeSource do
   use MishkaCmsMigration.Source, id: "fake", label: "Fake"
 
   @page_size 2
-  @attrs ["from", "to", "path", "gate", "explode", "slug", "description"]
+  @attrs ["from", "to", "path", "gate", "explode", "slug", "description", "seo"]
   @known ["id", "title", "parent", "modified", "content", "unreadable" | @attrs]
 
   @impl MishkaCmsMigration.Source
