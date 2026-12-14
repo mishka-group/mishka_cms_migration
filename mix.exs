@@ -60,7 +60,7 @@ defmodule MishkaCmsMigration.MixProject do
       {:ash_oban, "~> 0.10.3"},
       {:req, "~> 0.7"},
       mishka_dep(:mishka_installer, "~> 0.1.18"),
-      mishka_dep(:guarded_struct, "~> 0.1.11", override: true),
+      mishka_dep(:guarded_struct, "~> 0.1.12", override: true),
       {:igniter, "~> 0.8", only: [:dev, :test]},
       mishka_dep(:mishka_cms_core, "~> 0.0.8"),
       mishka_dep(:mishka_gervaz, "~> 0.0.14"),
