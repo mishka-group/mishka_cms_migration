@@ -22,6 +22,14 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   `MishkaCmsMigration.Source` names:
 
     * `:invalid_address` — the address is not an `http` or `https` address with a host;
+    * `{:unsafe_address, sentence}` — the address is one the CMS may not reach
+      (`MishkaCmsMigration.Source.reach/2`): not `https`, or inside a private network, unless
+      the node allows private addresses (see "Safe addresses" in `MishkaCmsMigration.Source`).
+      Every request goes to the address that was checked, and up to three redirects are followed,
+      each checked again (`MishkaCmsMigration.Source.client/2`), so a site that sends `http` to
+      `https` or one host to its `www` connects, and one that sends the REST API inside a private
+      network or on and on is refused with this reason too. The REST index's final address is
+      where every later request is asked;
     * `:unreachable` — nothing answered at the address;
     * `:no_site` — something answered, but not a WordPress REST API: another kind of site, or a
       WordPress whose REST API a plugin turned off;
@@ -432,8 +440,8 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   @impl MishkaCmsMigration.Source
   def connect(connection, secret) do
     with {:ok, base} <- connection |> Map.get("url") |> base_url(),
-         req = request(base),
-         {:ok, index} <- index(req),
+         {:ok, target} <- Source.reach(base, connection),
+         {:ok, index, req} <- target |> request(connection) |> index(),
          {:ok, req} <- signed(req, Map.get(connection, "user"), secret),
          {:ok, user} <- signed_in(req) do
       {:ok,
@@ -1644,11 +1652,11 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp base(_uri), do: {:error, :invalid_address}
 
-  defp request(base) do
-    [base_url: base <> "/wp-json", retry: false]
-    |> Req.new()
-    |> Req.merge(req_options())
-  end
+  defp request(target, connection),
+    do:
+      %{target | url: target.url <> "/wp-json"}
+      |> Source.client(connection)
+      |> Req.merge(req_options())
 
   defp signed(req, user, secret)
        when is_binary(user) and user != "" and is_binary(secret) and secret != "",
@@ -1656,17 +1664,30 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp signed(_req, _user, _secret), do: {:error, :unauthorized}
 
-  defp index(req), do: req |> Req.get(url: "/") |> index_answer()
+  defp index(req), do: req |> Req.get(url: "/") |> index_answer(req)
 
-  defp index_answer({:ok, %Req.Response{status: 200, body: %{"namespaces" => namespaces} = body}})
+  defp index_answer(
+         {:ok, %Req.Response{status: 200, body: %{"namespaces" => namespaces} = body} = response},
+         req
+       )
        when is_list(namespaces),
-       do: rest_api("wp/v2" in namespaces, body)
+       do: rest_api("wp/v2" in namespaces, body, rebased(req, response.private[:reached]))
 
-  defp index_answer({:ok, %Req.Response{}}), do: {:error, :no_site}
-  defp index_answer({:error, _exception}), do: {:error, :unreachable}
+  defp index_answer({:ok, %Req.Response{}}, _req), do: {:error, :no_site}
+  defp index_answer({:error, %Source.Refused{reason: reason}}, _req), do: {:error, reason}
+  defp index_answer({:error, _exception}, _req), do: {:error, :unreachable}
 
-  defp rest_api(true, index), do: {:ok, index}
-  defp rest_api(false, _index), do: {:error, :no_site}
+  defp rebased(req, nil), do: req
+
+  defp rebased(req, reached),
+    do:
+      Req.merge(req,
+        base_url: String.trim_trailing(reached.url, "/"),
+        connect_options: reached.connect_options
+      )
+
+  defp rest_api(true, index, req), do: {:ok, index, req}
+  defp rest_api(false, _index, _req), do: {:error, :no_site}
 
   defp signed_in(req),
     do: req |> Req.get(url: "/wp/v2/users/me", params: [context: "edit"]) |> user_answer()
@@ -1677,6 +1698,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
     do: {:error, :unauthorized}
 
   defp user_answer({:ok, %Req.Response{}}), do: {:error, :no_site}
+  defp user_answer({:error, %Source.Refused{reason: reason}}), do: {:error, reason}
   defp user_answer({:error, _exception}), do: {:error, :unreachable}
 
   defp req_options,

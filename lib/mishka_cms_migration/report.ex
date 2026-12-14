@@ -269,8 +269,8 @@ defmodule MishkaCmsMigration.Report do
   The words an entry or a failed run keeps for why, at most 1000 characters: for an Ash error, each
   of its errors as `field: message`, translated with its values filled in
   (`MishkaGervaz.Errors.translate_error/2`, as the core's screens say them), and `"forbidden"` for
-  a refusal by a policy; any other exception's message; a string as it is; an atom's name;
-  guarded_struct's errors as `field: message` pairs; anything else inspected.
+  a refusal by a policy; any other exception's message; a string as it is; an address a source may
+  not reach (`{:unsafe_address, sentence}`) as its sentence; an atom's name; guarded_struct's errors as `field: message` pairs; anything else inspected.
   """
   @spec reason(term()) :: String.t()
   def reason(%Ash.Error.Forbidden{}), do: "forbidden"
@@ -280,6 +280,7 @@ defmodule MishkaCmsMigration.Report do
 
   def reason(%{__exception__: true} = error), do: error |> Exception.message() |> short()
   def reason(reason) when is_binary(reason), do: short(reason)
+  def reason({:unsafe_address, sentence}) when is_binary(sentence), do: short(sentence)
   def reason(reason) when is_atom(reason), do: Atom.to_string(reason)
 
   def reason([%{message: _} | _] = errors),

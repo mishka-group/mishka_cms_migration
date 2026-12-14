@@ -32,7 +32,8 @@ defmodule MishkaCmsMigration.ActivityTest do
 
   defp logs(user), do: Activity.initial_fetch(%{current_user: user}, 50)
 
-  defp said(entries), do: entries |> Enum.reverse() |> Enum.map(&{&1.action, &1.message})
+  defp said(entries),
+    do: entries |> Enum.reverse() |> Enum.map(&{&1.action, unmarked(&1.message)})
 
   describe "a run's log" do
     test "has an entry for each step, in the sentence the bell says, and who took it", %{
@@ -77,12 +78,12 @@ defmodule MishkaCmsMigration.ActivityTest do
       assert [cancelled, _connected, failed | _started] = logs(admin)
       assert {failed.action, failed.severity} == {:dry_run_failed, :error}
 
-      assert failed.message ==
+      assert unmarked(failed.message) ==
                "Dry run of old.example.com failed: The source refused the user or the password."
 
       assert failed.user_id == admin.id
       assert {cancelled.action, cancelled.severity} == {:cancelled, :warn}
-      assert cancelled.message == "The run of old.example.com was cancelled."
+      assert unmarked(cancelled.message) == "The run of old.example.com was cancelled."
     end
 
     test "keeps nothing of the connection or its secret", %{site: site, admin: admin} do
@@ -143,8 +144,8 @@ defmodule MishkaCmsMigration.ActivityTest do
       assert_receive %Phoenix.Socket.Broadcast{} = broadcast
       assert Activity.handles?(broadcast)
 
-      assert %{action: :connected, message: "Connected to old.example.com."} =
-               Activity.to_entry(broadcast)
+      assert %{action: :connected} = entry = Activity.to_entry(broadcast)
+      assert unmarked(entry.message) == "Connected to old.example.com."
 
       assert Activity.topics(%{current_user: nil}) == []
     end
@@ -165,7 +166,7 @@ defmodule MishkaCmsMigration.ActivityTest do
           resource: to_string(MishkaCmsMigration.MigrationRun)
         })
 
-      assert Enum.map(entries, &{&1.action, &1.message}) == [
+      assert Enum.map(entries, &{&1.action, unmarked(&1.message)}) == [
                {:cancelled, "The run of old.example.com was cancelled."},
                {:connected, "Connected to old.example.com."}
              ]

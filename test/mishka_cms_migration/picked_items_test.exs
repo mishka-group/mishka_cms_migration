@@ -121,7 +121,7 @@ defmodule MishkaCmsMigration.PickedItemsTest do
       assert %{outcome: :skipped, reason: "waits_for: category", target_id: nil} =
                item(site, "post", "52")
 
-      assert MigrationRun.reason_label("waits_for: category") ==
+      assert unmarked(MigrationRun.reason_label("waits_for: category")) ==
                "Waits until its categories are imported"
 
       assert Ash.read!(BlogPost, tenant: site.id, authorize?: false) == []
@@ -321,7 +321,7 @@ defmodule MishkaCmsMigration.PickedItemsTest do
         assert {:error, %{errors: [%{field: :status} = error]} = refused} =
                  step.(run, [id], actor: admin, tenant: site.id)
 
-        assert MishkaGervaz.Errors.translate_error(error.message, error.vars) ==
+        assert unmarked(MishkaGervaz.Errors.translate_error(error.message, error.vars)) ==
                  "An import of this run is running. Wait until it finishes, then try again."
 
         refute error.message =~ "%{"
@@ -342,7 +342,7 @@ defmodule MishkaCmsMigration.PickedItemsTest do
       assert {:error, %{errors: [%{field: :status} = error]} = refused} =
                MishkaCmsMigration.import_items(dry_running, [id], actor: admin, tenant: site.id)
 
-      assert MishkaGervaz.Errors.translate_error(error.message, error.vars) ==
+      assert unmarked(MishkaGervaz.Errors.translate_error(error.message, error.vars)) ==
                "A dry run of this run is running. Wait until it finishes, then try again."
 
       assert MigrationRun.refused_while_running?(refused)
@@ -360,7 +360,7 @@ defmodule MishkaCmsMigration.PickedItemsTest do
         assert {:error, %{errors: [%{field: :items} = error]} = refused} =
                  step.(run, [id], actor: migrator, tenant: site.id)
 
-        assert MishkaGervaz.Errors.translate_error(error.message, error.vars) ==
+        assert unmarked(MishkaGervaz.Errors.translate_error(error.message, error.vars)) ==
                  "You may not change tags on this site."
 
         refute MigrationRun.refused_while_running?(refused)
@@ -383,7 +383,7 @@ defmodule MishkaCmsMigration.PickedItemsTest do
 
       assert %{plan: :failed, plan_reason: "forbidden: tag"} = item(site, "tag", "13")
 
-      assert MigrationRun.reason_label("forbidden: tag") ==
+      assert unmarked(MigrationRun.reason_label("forbidden: tag")) ==
                "You may not change tags on this site"
     end
   end
@@ -409,7 +409,7 @@ defmodule MishkaCmsMigration.PickedItemsTest do
           ] do
         assert {:error, %{errors: [error]} = refused} = step.(site.id)
 
-        assert MishkaGervaz.Errors.translate_error(error.message, error.vars) ==
+        assert unmarked(MishkaGervaz.Errors.translate_error(error.message, error.vars)) ==
                  "This run no longer holds its WordPress password. Start a New import."
 
         refute MigrationRun.refused_while_running?(refused)

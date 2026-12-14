@@ -51,8 +51,17 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
 
   # A stylesheet's write runs Tailwind, which a fresh checkout downloads the first time: here, rather
   # than inside an import's transaction.
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
   setup_all do
     MishkaCmsCore.Runtime.Compilers.TailwindCompiler.ensure_installed()
+
+    shared_fixture(fn ->
+      stub!(@answers)
+      site = create_site!()
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
   end
 
   setup do
@@ -329,7 +338,9 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
 
       contact = item(site, @contact)
       assert MigrationItem.conflict(contact) == "unsupported_widgets"
-      assert MigrationRun.reason_label(@widgets) =~ "form, google_maps, image-carousel, slides"
+
+      assert unmarked(MigrationRun.reason_label(@widgets)) =~
+               "form, google_maps, image-carousel, slides"
 
       assert MigrationItem.decision_options(%{form: %Phoenix.HTML.Form{data: contact}}) == [
                {"Import with the fallback HTML for those parts", "import"},
@@ -340,9 +351,7 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
 
   describe "an import" do
     test "writes an Elementor page the page builder opens as its own sections, and keeps the one that waits out",
-         %{site: site, admin: admin} do
-      run = imported!(site, admin)
-
+         %{imported: %{site: site, run: run}} do
       assert %{@landing => {:created, _}, @contact => {:undecided, @widgets}} =
                outcomes(run, "page")
 
@@ -362,9 +371,9 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
              ]
     end
 
-    test "writes an Elementor post to the Blog as its HTML", %{site: site, admin: admin} do
-      run = imported!(site, admin)
-
+    test "writes an Elementor post to the Blog as its HTML", %{
+      imported: %{site: site, run: run}
+    } do
       assert %{@post => {:created, _}} = outcomes(run, "post")
       assert [post] = BlogPost |> Ash.read!(tenant: site.id, authorize?: false)
       html = LazyHTML.from_fragment(post.content)
@@ -385,14 +394,13 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
 
   describe "the decision" do
     test "Import with the fallback HTML writes the page with what Elementor drew for those widgets, and says so",
-         %{site: site, admin: admin} do
-      imported!(site, admin)
+         %{imported: %{site: site, admin: admin}} do
       decide!(site, admin, @contact, "import")
 
       fallback = "fallback_html: google_maps, image-carousel; no_fallback: form, slides"
       assert outcomes(imported!(site, admin), "page")[@contact] == {:created, fallback}
 
-      assert MigrationRun.reason_label(fallback) ==
+      assert unmarked(MigrationRun.reason_label(fallback)) ==
                "Imported with the fallback HTML for google_maps, image-carousel, as you decided; no fallback available for form, slides, so they are left out"
 
       contact = pages(site)["/elementor-contact"]
@@ -401,10 +409,8 @@ defmodule MishkaCmsMigration.Targets.ElementorTest do
     end
 
     test "Leave the page out leaves it out of every later run, and writes nothing for it", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       decide!(site, admin, @contact, "leave_out")
 
       assert outcomes(imported!(site, admin), "page")[@contact] == {:skipped, "left_out_by_admin"}

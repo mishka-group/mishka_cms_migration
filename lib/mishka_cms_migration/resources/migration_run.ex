@@ -166,6 +166,12 @@ defmodule MishkaCmsMigration.MigrationRun do
   `"file"` a caller types in the connection is always dropped, so a run only ever names a file it
   was handed.
 
+  A caller with no window, such as an agent through the CMS hub, hands the file over by its
+  address (`file_address`, downloaded straight into that folder) or as its bytes, base64-encoded
+  (`file_content`), one of the three ways and only one. Either is held to the window's upload: an
+  `.xml` address, at most 100 MB, and the source reads it as it reads an upload, so a file that is
+  not its export is refused on `file` in the same words.
+
   That folder is outside the one the CMS serves (`MishkaCmsCore.Runtime.Media.static_dir/0`) and
   readable by the CMS's own user alone, so the export, with its drafts, private posts and
   commenters' addresses, is never public. The file is deleted once an admin cancels the run
@@ -181,6 +187,13 @@ defmodule MishkaCmsMigration.MigrationRun do
   site (`MishkaCmsCore.Runtime.Resources.Validations.TenantContext`), or by a master on the site it
   names (`:master_create`); the site filter holds reads and steps, so a create is decided before
   its source is asked anything.
+
+  What a new run can be given, the sources with their connection keys and the choices with their
+  defaults, is `:import_choices` on the tenant, the Migration page's source cards, and its twin
+  `:master_import_choices` for the site a master names
+  (`MishkaCmsMigration.Resources.Actions.ImportChoices`), under the same permission: an agent reads
+  it, creates the run, starts its dry run and, once it has reported, its import, the steps the
+  page takes.
 
   ## In the admin
 
@@ -1177,6 +1190,20 @@ defmodule MishkaCmsMigration.MigrationRun do
         description "The file a source that reads one is handed: the form's staged upload"
       end
 
+      argument :file_address, :string do
+        allow_nil? true
+
+        description "The address the export file is downloaded from, for a source that reads one: http or https, an .xml file of up to 100 MB"
+      end
+
+      argument :file_content, :string do
+        allow_nil? true
+        sensitive? true
+        constraints trim?: false
+
+        description "The export file's bytes, base64-encoded, for a source that reads one: up to 100 MB once decoded"
+      end
+
       argument :bring, :map do
         allow_nil? true
         description "The switches of what the run brings, folded into its options"
@@ -1215,6 +1242,20 @@ defmodule MishkaCmsMigration.MigrationRun do
       argument :file, {:array, :map} do
         allow_nil? true
         description "The file a source that reads one is handed: the form's staged upload"
+      end
+
+      argument :file_address, :string do
+        allow_nil? true
+
+        description "The address the export file is downloaded from, for a source that reads one: http or https, an .xml file of up to 100 MB"
+      end
+
+      argument :file_content, :string do
+        allow_nil? true
+        sensitive? true
+        constraints trim?: false
+
+        description "The export file's bytes, base64-encoded, for a source that reads one: up to 100 MB once decoded"
       end
 
       argument :bring, :map do
@@ -1448,6 +1489,27 @@ defmodule MishkaCmsMigration.MigrationRun do
 
       description "System-internal: saves why a dry run or an import could not go on"
     end
+
+    action :import_choices, :map do
+      description "What a new run of the tenant's site can be given, as the New import window offers it: each installed source with the connection keys it asks for or the export file it reads, what to bring, the choices for the run with their defaults, and the site's languages"
+
+      validate {TenantContext, require_master: false}
+
+      run MishkaCmsMigration.Resources.Actions.ImportChoices
+    end
+
+    action :master_import_choices, :map do
+      description "What a new run of the site a master names can be given, as import_choices answers it; with no site, the installation's languages and no page for the posts list (masters)"
+
+      argument :site_id, :uuid do
+        allow_nil? true
+        description "The site the run would move content into"
+      end
+
+      validate {TenantContext, require_master: true}
+
+      run MishkaCmsMigration.Resources.Actions.ImportChoices
+    end
   end
 
   policies do
@@ -1467,7 +1529,7 @@ defmodule MishkaCmsMigration.MigrationRun do
       forbid_if always()
     end
 
-    policy action_type([:read, :create, :update]) do
+    policy action_type([:read, :create, :update, :action]) do
       access_type :strict
 
       authorize_if {AccessPermissions,
@@ -2888,6 +2950,9 @@ defmodule MishkaCmsMigration.MigrationRun do
     do: dgettext("mishka_gervaz", "The file is not the type its name says, so it is left out")
 
   defp said("not_downloaded"), do: dgettext("mishka_gervaz", "The source did not send the file")
+
+  defp said("unsafe_address"),
+    do: dgettext("mishka_gervaz", "Its address is not one the CMS may reach, so it is left there")
 
   defp said("frames_allowed: " <> origins),
     do:

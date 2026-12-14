@@ -576,7 +576,7 @@ defmodule MishkaCmsMigration.PipelineTest do
         |> deleted_item()
         |> MishkaCmsMigration.decide_item!(choice, actor: admin, tenant: site.id)
 
-    defp said(cell), do: Phoenix.LiveViewTest.rendered_to_string(cell)
+    defp said(cell), do: cell |> Phoenix.LiveViewTest.rendered_to_string() |> unmarked()
 
     defp old_ones(site), do: Enum.filter(redirects(site), &(&1.from_path == "/old-one"))
 

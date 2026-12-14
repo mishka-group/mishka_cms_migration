@@ -717,7 +717,7 @@ defmodule MishkaCmsMigration.Targets.CmsLayoutTest do
 
       assert outcomes(run)["22"] == {:undecided, @drafts}
 
-      assert MishkaCmsMigration.MigrationRun.reason_label(@drafts) ==
+      assert unmarked(MishkaCmsMigration.MigrationRun.reason_label(@drafts)) ==
                "Links to pages that are not live: About, Team, Leadership, Contact, Blog, Docs, Getting started"
 
       assert outcomes(import!(run, admin))["22"] == {:undecided, @drafts}
@@ -812,7 +812,7 @@ defmodule MishkaCmsMigration.Targets.CmsLayoutTest do
       assert run.extra["languages"] == "polylang"
       assert outcomes(run)["22"] == {:undecided, "language_urls: polylang"}
 
-      assert MishkaCmsMigration.MigrationRun.reason_label("language_urls: polylang") =~
+      assert unmarked(MishkaCmsMigration.MigrationRun.reason_label("language_urls: polylang")) =~
                "Polylang"
     end
 

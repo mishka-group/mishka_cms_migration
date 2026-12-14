@@ -27,6 +27,17 @@ defmodule MishkaCmsMigration.Targets.CmsMediaTest do
   @uploads "/wp-content/uploads/2026/11/"
   @seeded Path.expand("../../../dev/wordpress/media", __DIR__)
 
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    shared_fixture(fn ->
+      stub!()
+      site = create_site!()
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
+  end
+
   setup do
     stub!()
     site = create_site!()
@@ -129,8 +140,7 @@ defmodule MishkaCmsMigration.Targets.CmsMediaTest do
     end
 
     test "records the SHA-256 of the bytes it downloaded on each file's item, and keeps it when the description is written over",
-         %{site: site, admin: admin} do
-      imported!(site, admin)
+         %{imported: %{site: site, admin: admin}} do
       assert %{"4" => hero, "5" => cover, "21" => nil} = hashes(site)
       assert hero == sha256(seeded("hero.jpg"))
       assert cover == sha256(seeded("cover.jpg"))
@@ -206,12 +216,10 @@ defmodule MishkaCmsMigration.Targets.CmsMediaTest do
 
   describe "a second run" do
     test "downloads nothing and writes no second copy of a file WordPress did not change", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       before = media(site)
-      [_ | _] = downloads()
+      assert before != %{}
 
       again = imported!(site, admin)
 
@@ -231,11 +239,8 @@ defmodule MishkaCmsMigration.Targets.CmsMediaTest do
     end
 
     test "writes over the description of a file WordPress changed, and downloads it no more", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
-      [_ | _] = downloads()
       hero = media(site)["hero"]
 
       Repo.query!(

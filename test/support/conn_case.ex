@@ -21,6 +21,7 @@ defmodule MishkaCmsMigration.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import MishkaCmsCore.Test.Factory
+      import MishkaCmsCore.Test.Text
       import MishkaCmsMigration.ConnCase
       import MishkaCmsMigration.Test.Factory
     end
@@ -28,6 +29,7 @@ defmodule MishkaCmsMigration.ConnCase do
 
   setup tags do
     MishkaCmsCore.DataCase.setup_sandbox(tags)
+    MishkaCmsMigration.DataCase.rolled_back(tags)
 
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end

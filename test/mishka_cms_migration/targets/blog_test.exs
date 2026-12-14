@@ -39,6 +39,18 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
   @people @admin ++ ["admin:dashboard:user"]
   @editor "shahryar@mishka.tools"
 
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    shared_fixture(fn ->
+      stub!()
+      site = create_site!()
+      persian!(site)
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
+  end
+
   setup do
     stub!()
     site = create_site!()
@@ -312,10 +324,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "puts each category under its parent, however deep, whichever WordPress lists first", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
       collections = blog(Collection, site)
       named = Map.new(recorded("categories"), &{&1["id"], &1["name"]})
 
@@ -328,22 +338,16 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "keeps a Persian slug WordPress keeps percent-encoded unchanged on a Persian site", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
-
       assert blog(Tag, site)["وردپرس"].slug == "وردپرس"
       assert blog(Collection, site)["آموزش‌ها"].slug == "آموزش"
       assert posts(site)["نصب وردپرس روی سرور"].slug == "نصب-وردپرس-روی-سرور"
     end
 
     test "writes them, and the posts, in the language the site leads with", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
-
       for resource <- [Collection, Tag],
           do: assert(resource |> blog(site) |> Map.values() |> Enum.all?(&(&1.language == "fa")))
 
@@ -578,10 +582,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
 
   describe "a second run" do
     test "skips every category and tag WordPress did not change as unchanged", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       written = for resource <- [Collection, Tag], do: blog(resource, site)
 
       again = imported!(site, admin)
@@ -595,10 +597,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "writes over what WordPress changed, and keeps a tag an admin edited in the Blog", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       seo = blog(Tag, site)["SEO"]
 
       seo
@@ -663,8 +663,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
                {"Leave it archived, and import what names it without it", "leave_out"}
              ]
 
-      assert MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}}) ==
-               MigrationRun.reason_label("archived_in_cms")
+      assert unmarked(MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}})) ==
+               unmarked(MigrationRun.reason_label("archived_in_cms"))
 
       refute is_map_key(blog(Tag, site), "Gutenberg")
     end
@@ -730,10 +730,10 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
       item = item!(site, "tag", @gutenberg)
       assert MigrationItem.conflict(item) == "deleted_in_cms"
 
-      assert MigrationRun.reason_label(item.reason, item.source_kind) ==
+      assert unmarked(MigrationRun.reason_label(item.reason, item.source_kind)) ==
                "This tag was deleted in Mishka CMS after it was imported"
 
-      assert MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}}) ==
+      assert unmarked(MigrationItem.decision_reason(%{form: %Phoenix.HTML.Form{data: item}})) ==
                "This tag was deleted in Mishka CMS after it was imported"
 
       refute is_map_key(blog(Tag, site), "Gutenberg")
@@ -967,7 +967,7 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
          %{site: site, admin: admin} do
       run = imported!(site, admin, %{authors: "create"})
       count = PasswordNotice.created(run, admin)
-      html = render_component(&PasswordNotice.run/1, count: count)
+      html = unmarked(render_component(&PasswordNotice.run/1, count: count))
 
       assert count == map_size(emails("users"))
 
@@ -1235,10 +1235,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "an import links each post to the Blog categories and tags its WordPress post names", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
       posts = posts(site)
 
       for %{"title" => %{"raw" => title}, "categories" => categories, "tags" => tags} <-
@@ -1269,8 +1267,7 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
       assert Enum.map(post.tenant_collections, & &1.name) != []
     end
 
-    test "an import keeps a post's blocks as their HTML", %{site: site, admin: admin} do
-      imported!(site, admin)
+    test "an import keeps a post's blocks as their HTML", %{imported: %{site: site}} do
       post = posts(site)["Every core block in one post"]
       html = content(post)
 
@@ -1287,10 +1284,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "an import keeps a post's table whole, with its header, rows and cells", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
       html = content(posts(site)["Every core block in one post"])
 
       assert texts(html, "table > thead > tr > th") == ["Block", "Becomes"]
@@ -1300,10 +1295,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "an import keeps a usable address on every image of every post", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
       pages = site |> posts() |> Map.values() |> Enum.map(&content/1)
       images = pages |> Enum.map(&(&1 |> LazyHTML.query("img") |> Enum.count())) |> Enum.sum()
 
@@ -1317,11 +1310,7 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "an import makes a classic post's paragraphs, and HTML of its [caption] and [gallery]",
-         %{
-           site: site,
-           admin: admin
-         } do
-      imported!(site, admin)
+         %{imported: %{site: site}} do
       post = posts(site)["A classic editor post with shortcodes"]
       html = content(post)
 
@@ -1338,10 +1327,8 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "an import keeps a plugin's block nobody converts as escaped text, and says so", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, run: run}
     } do
-      run = imported!(site, admin)
       html = content(posts(site)["Unknown and dynamic blocks"])
 
       assert %{"53" => {:created, "author_missing; unconverted: acme/callout, core/latest-posts"}} =
@@ -1394,8 +1381,7 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "an import points a post's links to the run's posts at their Blog addresses and to its pages at their CMS paths, and keeps every other link",
-         %{site: site, admin: admin} do
-      imported!(site, admin)
+         %{imported: %{site: site}} do
       posts = posts(site)
       html = content(posts["Linking between posts and media"])
       hrefs = html |> LazyHTML.query("a") |> LazyHTML.attribute("href")
@@ -1433,11 +1419,7 @@ defmodule MishkaCmsMigration.Targets.BlogTest do
     end
 
     test "a second run skips every post WordPress did not change, and keeps one an admin edited",
-         %{
-           site: site,
-           admin: admin
-         } do
-      imported!(site, admin)
+         %{imported: %{site: site, admin: admin}} do
       again = imported!(site, admin)
 
       assert %{created: 0, updated: 0, failed: 0} = counts(again, "post")

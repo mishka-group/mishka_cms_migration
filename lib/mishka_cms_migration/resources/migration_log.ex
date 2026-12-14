@@ -65,7 +65,11 @@ defmodule MishkaCmsMigration.MigrationLog do
   end
 
   actions do
-    defaults [:read]
+    read :read do
+      primary? true
+
+      description "A run's log: each step of its life, who took it, and a finished step's counts or a failed step's reason"
+    end
 
     create :record do
       accept [:step, :source_host, :counts, :reason, :run_id, :user_id]

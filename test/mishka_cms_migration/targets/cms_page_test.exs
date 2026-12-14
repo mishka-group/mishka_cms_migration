@@ -39,6 +39,17 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
   }
   @published ~w(22 23 24 25 26 27 28 29)
 
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    shared_fixture(fn ->
+      stub!()
+      site = create_site!()
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
+  end
+
   setup do
     stub!()
     site = create_site!()
@@ -259,7 +270,7 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
                "26" => {:skipped, "parent_missing: Team (#25)"}
              } = outcomes(run)
 
-      assert MigrationRun.reason_label("parent_missing: Team (#25)", "page") =~
+      assert unmarked(MigrationRun.reason_label("parent_missing: Team (#25)", "page")) =~
                "Team (#25) is not imported yet: import it first"
     end
 
@@ -372,10 +383,8 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
 
   describe "a second run" do
     test "skips every page WordPress did not change as unchanged, and writes no second copy", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       again = imported!(site, admin)
 
       assert counts(again) ==
@@ -392,8 +401,7 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
     end
 
     test "writes over what WordPress changed, the choice to go live included, and keeps a page an admin edited",
-         %{site: site, admin: admin} do
-      imported!(site, admin)
+         %{imported: %{site: site, admin: admin}} do
       about = pages(site)["/about"]
 
       about
@@ -538,6 +546,25 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
     end
   end
 
+  describe "a head tag the core refuses" do
+    test "is left out and the page is still imported, the report naming it", %{
+      site: site,
+      admin: admin
+    } do
+      seo = %{"description" => "Kept", "canonical" => "javascript:alert(1)"}
+
+      run = fake_pages!(site, admin, [row(1, %{"seo" => seo})])
+
+      assert %{"1" => {:created, ~s|head_tags_left_out: <link href="javascript:alert(1)">|}} =
+               outcomes(run)
+
+      tags = Seo.stored_tags(pages(site)["/page-1"].seo_tags)
+
+      assert Seo.tag_value(tags, "description") == "Kept"
+      refute Seo.tag_value(tags, "canonical")
+    end
+  end
+
   describe "links to pages" do
     defp relink_context(site, admin),
       do: %{source_host: "localhost:8089", actor: admin, site_id: site.id}
@@ -550,8 +577,7 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
         |> LazyHTML.attribute("href")
 
     test "an import points a page's links to the site's other pages at the paths they are written at",
-         %{site: site, admin: admin} do
-      imported!(site, admin)
+         %{imported: %{site: site}} do
       pages = pages(site)
 
       assert "/about/team" in hrefs(pages["/about"])
@@ -746,10 +772,8 @@ defmodule MishkaCmsMigration.Targets.CmsPageTest do
     end
 
     test "that an unconverted block leaves as text with braces is shown as it was", %{
-      site: site,
-      admin: admin
+      imported: %{site: site}
     } do
-      imported!(site, admin)
       template = site |> pages() |> Map.fetch!("/") |> Map.fetch!(:template)
 
       assert rendered(template) =~ "wp:latest-posts {&quot;postsToShow&quot;:3"

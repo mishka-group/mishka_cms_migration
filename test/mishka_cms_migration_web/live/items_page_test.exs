@@ -32,10 +32,40 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
   @table "#migration-items-table"
   @filter "migration-items-table_migration_items-filter"
 
-  setup %{conn: conn} do
-    site = create_site!(name: "localhost", host: "localhost", master: true)
+  # One import of the recorded site for the whole module; each test starts from it and what it
+  # writes is rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    MishkaCmsMigration.DataCase.shared_fixture(fn ->
+      site = create_site!(name: "localhost", host: "localhost", master: true)
+      :ok = served!(site)
+      stub!()
+      admin = migration_admin!(site, @admin)
 
-    :ok =
+      run =
+        %{
+          source: "wordpress",
+          connection: %{"url" => "http://localhost:8089", "user" => "admin"},
+          secret: "app password"
+        }
+        |> MishkaCmsMigration.create_run!(actor: admin, tenant: site.id)
+        |> dry_run!(admin)
+        |> import!(admin)
+
+      %{site: site, admin: admin, run: run}
+    end)
+  end
+
+  setup %{conn: conn, site: site} do
+    :ok = served!(site)
+    stub!()
+    Req.Test.set_req_test_to_shared()
+    on_exit(&Req.Test.set_req_test_to_private/0)
+
+    {:ok, conn: on_host(conn, "localhost")}
+  end
+
+  defp served!(site),
+    do:
       SiteState.save(%{
         id: site.id,
         name: site.name,
@@ -44,24 +74,6 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
         active: true,
         master: true
       })
-
-    stub!()
-    Req.Test.set_req_test_to_shared()
-    on_exit(&Req.Test.set_req_test_to_private/0)
-    admin = migration_admin!(site, @admin)
-
-    run =
-      %{
-        source: "wordpress",
-        connection: %{"url" => "http://localhost:8089", "user" => "admin"},
-        secret: "app password"
-      }
-      |> MishkaCmsMigration.create_run!(actor: admin, tenant: site.id)
-      |> dry_run!(admin)
-      |> import!(admin)
-
-    {:ok, conn: on_host(conn, "localhost"), site: site, admin: admin, run: run}
-  end
 
   defp stored(site),
     do: MigrationItem |> Ash.read!(tenant: site.id, authorize?: false) |> Enum.sort_by(& &1.id)
@@ -91,7 +103,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
     _state = :sys.get_state(view.pid)
     _state = :sys.get_state(view.pid)
     render_async(view)
-    render(view)
+    view |> render() |> unmarked()
   end
 
   defp filter!(view, params) do
@@ -112,8 +124,13 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
     settled(view)
   end
 
+  # The elements of the page `selector` finds, read without their bidi isolates.
   defp parts(view, selector),
-    do: view |> render() |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
+    do: view |> render() |> unmarked() |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
+
+  # Whether the text of an element of the page, without its bidi isolates, holds `text`.
+  defp has_text?(view, selector, text),
+    do: view |> parts(selector) |> LazyHTML.text() |> String.contains?(text)
 
   defp attributes(view, role, attribute),
     do: view |> parts(~s|#{@table} [data-role="#{role}"]|) |> LazyHTML.attribute(attribute)
@@ -543,7 +560,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       assert has_element?(view, ~s|#{@warning}[data-cause="polylang"]|)
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|#{@warning} [data-role="language-editions"]|,
                "Polylang Free doesn't share languages over REST: upload the WordPress export file to bring translations."
@@ -741,7 +758,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       row_action!(view, "leave_out", tag)
 
       assert %{left_out: true} = item!(tag)
-      assert has_element?(view, "#flash-success", "Left out: #{tag.title}.")
+      assert has_text?(view, "#flash-success", "Left out: #{tag.title}.")
       assert plan_of(view, tag) == "left_out"
       refute has_element?(view, row_button("leave_out", tag))
       settled(other_tab)
@@ -751,7 +768,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       row_action!(view, "bring_back", tag)
 
       assert %{left_out: false} = item!(tag)
-      assert has_element?(view, "#flash-success", "Brought back: #{tag.title}.")
+      assert has_text?(view, "#flash-success", "Brought back: #{tag.title}.")
       assert plan_of(view, tag) == "created"
       settled(other_tab)
       assert plan_of(other_tab, tag) == "created"
@@ -860,6 +877,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       card =
         (&MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.RunDetails.panel/1)
         |> render_component(run: later)
+        |> unmarked()
         |> LazyHTML.from_fragment()
         |> LazyHTML.query(~s|[data-kind="tag"] [data-role="run-details-kind-reason"]|)
 
@@ -921,13 +939,13 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       for _click <- 1..2 do
         item_action!(view, "import_item", crew)
-        assert Admin.flashes(view) =~ "Import of the item started."
+        assert unmarked(Admin.flashes(view)) =~ "Import of the item started."
         assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :migration)
         settled(view)
 
-        assert Admin.flashes(view) =~ "Our Crew"
-        assert Admin.flashes(view) =~ "Skipped"
-        assert Admin.flashes(view) =~ "Our Story (#125) needs your decision"
+        assert unmarked(Admin.flashes(view)) =~ "Our Crew"
+        assert unmarked(Admin.flashes(view)) =~ "Skipped"
+        assert unmarked(Admin.flashes(view)) =~ "Our Story (#125) needs your decision"
         assert reason_of(view, crew) =~ "Our Story (#125) needs your decision"
         Admin.clear_flashes(view)
       end
@@ -936,8 +954,8 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :migration)
       settled(view)
 
-      assert Admin.flashes(view) =~ "Dry run of Our Crew"
-      assert Admin.flashes(view) =~ "Our Story (#125) needs your decision"
+      assert unmarked(Admin.flashes(view)) =~ "Dry run of Our Crew"
+      assert unmarked(Admin.flashes(view)) =~ "Our Story (#125) needs your decision"
     end
 
     test "are not offered on a run whose password an earlier release cleared, and say why when asked",
@@ -989,7 +1007,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       assert Enum.map([first, second], &item!(&1).reason) == ["unchanged", "unchanged"]
 
-      flash = Admin.flashes(view)
+      flash = unmarked(Admin.flashes(view))
       assert flash =~ ~r/\AImport of 2 items: .+ skipped: Unchanged\.\z/
       assert flash =~ first.title
       assert flash =~ second.title
@@ -1044,7 +1062,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :migration)
       settled(view)
 
-      assert has_element?(view, "#flash-warning", "Import of #{tag.title}: Skipped.")
+      assert has_text?(view, "#flash-warning", "Import of #{tag.title}: Skipped.")
       assert %{outcome: :skipped, reason: "unchanged"} = item!(tag)
     end
   end
@@ -1404,6 +1422,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       card =
         (&MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.RunDetails.panel/1)
         |> render_component(run: second)
+        |> unmarked()
         |> LazyHTML.from_fragment()
 
       pill = LazyHTML.query(card, ~s|[data-role="run-details-outcome"][data-outcome="undecided"]|)
@@ -1555,7 +1574,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       expand!(view, crew)
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|[data-role="item-branch"][data-waits="true"] [data-role="item-branch-waits"]|,
                "Our Story (#125) needs your decision"
@@ -1569,7 +1588,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
         ~s|[data-role="item-branch-node"][data-source-id="125"] [data-role="item-branch-decide"][data-choice="import"]|
       )
 
-      assert Admin.flashes(view) =~ "Decided"
+      assert unmarked(Admin.flashes(view)) =~ "Decided"
       assert %{decisions: %{"language_unknown" => "import"}} = item!(story)
       assert item!(crew).reason == "parent_undecided: Our Story (#125)"
       assert branch(view) == [{"125", "decided"}, {"127", "decided"}]
@@ -1578,12 +1597,12 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       Admin.clear_flashes(view)
       branch_click!(view, ~s|[data-role="item-branch-import-all"]|)
-      assert Admin.flashes(view) =~ "Import of 2 items started."
+      assert unmarked(Admin.flashes(view)) =~ "Import of 2 items started."
       Admin.clear_flashes(view)
       assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :migration)
       settled(view)
 
-      assert Admin.flashes(view) =~ "Import of 2 items: Our Story and Our Crew created."
+      assert unmarked(Admin.flashes(view)) =~ "Import of 2 items: Our Story and Our Crew created."
       assert %{outcome: :created, target_id: story_page} = item!(story)
 
       assert %{title: "Our Story"} =
@@ -1607,7 +1626,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       pages_code_off!()
 
       branch_click!(view, ~s|[data-role="item-branch-import-all"]|)
-      assert Admin.flashes(view) =~ "Import of 2 items started."
+      assert unmarked(Admin.flashes(view)) =~ "Import of 2 items started."
       assert has_element?(view, ~s|[data-role="item-branch-busy"]|)
       assert has_element?(view, ~s|[data-role="item-branch-import-all"][disabled]|)
 
@@ -1617,10 +1636,10 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       assert has_element?(view, "#flash-error")
 
-      assert Admin.flashes(view) =~
+      assert unmarked(Admin.flashes(view)) =~
                ~r/Import of 2 items: Our Story failed: .+; Our Crew skipped: its parent was not imported\./
 
-      refute Admin.flashes(view) =~ "Import of Our Crew"
+      refute unmarked(Admin.flashes(view)) =~ "Import of Our Crew"
 
       assert branch(view) == [{"125", "decided"}, {"127", "decided"}]
       assert has_element?(view, ~s|[data-source-id="125"] [data-role="item-branch-failed"]|)
@@ -1694,12 +1713,12 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       expand!(view, crew)
 
       branch_click!(view, ~s|[data-role="item-branch-import-anyway"]|)
-      assert Admin.flashes(view) =~ "Import of the item started."
+      assert unmarked(Admin.flashes(view)) =~ "Import of the item started."
       assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :migration)
       settled(view)
 
-      assert Admin.flashes(view) =~ "Import of Our Crew: Created."
-      assert Admin.flashes(view) =~ "without its parent Our Story (#125)"
+      assert unmarked(Admin.flashes(view)) =~ "Import of Our Crew: Created."
+      assert unmarked(Admin.flashes(view)) =~ "without its parent Our Story (#125)"
       assert %{outcome: :created, reason: "without_parent: Our Story (#125)"} = item!(crew)
       assert %{target_id: nil, decisions: %{}} = item!(page(site, "125"))
       assert branch(view) == [{"125", "undecided"}, {"127", "imported"}]
@@ -1710,9 +1729,9 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       Admin.clear_flashes(view)
       branch_click!(view, wait)
 
-      assert Admin.flashes(view) =~ "It waits for its parent again"
-      assert Admin.flashes(view) =~ "stays where it is"
-      refute Admin.flashes(view) =~ "failed"
+      assert unmarked(Admin.flashes(view)) =~ "It waits for its parent again"
+      assert unmarked(Admin.flashes(view)) =~ "stays where it is"
+      refute unmarked(Admin.flashes(view)) =~ "failed"
       assert %{decisions: %{"parent_missing" => "keep"}, target_id: page_id} = item!(crew)
 
       assert %{title: "Our Crew"} =
@@ -1766,7 +1785,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
                ~s|[data-role="item-tree-node"][data-ghost="true"][data-source-id="125"] [data-role="item-tree-node"][data-source-id="127"]|
              )
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|[data-role="item-tree-node"][data-source-id="127"] [data-role="item-tree-waits"]|,
                "Our Story (#125)"
@@ -1821,7 +1840,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       panel_settled(view)
 
       assert updates.() == 1
-      assert Admin.flashes(view) =~ "#{waiting} items decided."
+      assert unmarked(Admin.flashes(view)) =~ "#{waiting} items decided."
       assert {:ok, rest} = MigrationItem.waiting_groups(later, admin)
       refute Enum.any?(rest, &(&1.conflict == "language_unknown"))
       assert %{decisions: %{"language_unknown" => "import"}} = page(site, "128")
@@ -1891,7 +1910,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       assert {:ok, []} = MigrationItem.waiting_groups(later, admin)
       refute has_element?(view, ~s|[data-role="decisions"]|)
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|[data-role="decisions-done"]|,
                "Nothing needs your decision now."
@@ -1930,7 +1949,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       off = Enum.reject(groups, &(&1.kind == "page" and &1.conflict == "language_unknown"))
 
       for group <- off do
-        assert has_element?(
+        assert has_text?(
                  view,
                  ~s|[data-role="decision-rule"][data-key="#{group.kind}:#{group.conflict}"]|,
                  "off, not counted"
@@ -1940,7 +1959,7 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
       view |> element(~s|[data-role="decision-apply"]|) |> render_click()
       panel_settled(view)
 
-      assert Admin.flashes(view) =~ "2 items decided."
+      assert unmarked(Admin.flashes(view)) =~ "2 items decided."
 
       assert %{"language_unknown" => "import"} = page(site, "125").decisions
       assert %{"language_unknown" => "import"} = page(site, "127").decisions
@@ -2158,13 +2177,13 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
 
       assert has_element?(view, ~s|[data-role="item-details"][data-item-id="#{post.id}"]|)
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|details[data-role="item-technical"]:not([open]) [data-role="item-details-note"]|,
                "read from the source again"
              )
 
-      assert has_element?(
+      assert has_text?(
                view,
                ~s|details[data-role="item-technical"] summary|,
                "Technical details"

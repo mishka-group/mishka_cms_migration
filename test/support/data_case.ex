@@ -37,6 +37,8 @@ defmodule MishkaCmsMigration.DataCase do
 
   use ExUnit.CaseTemplate
 
+  alias MishkaCmsCore.Runtime.States.{SettingsState, SiteState}
+
   using do
     quote do
       alias MishkaCmsMigration.Repo
@@ -46,6 +48,7 @@ defmodule MishkaCmsMigration.DataCase do
       import Ecto.Query
       import MishkaCmsCore.DataCase
       import MishkaCmsCore.Test.Factory
+      import MishkaCmsCore.Test.Text
       import MishkaCmsCore.Test.VersionHelpers
       import MishkaCmsMigration.DataCase
       import MishkaCmsMigration.Test.Factory
@@ -56,6 +59,61 @@ defmodule MishkaCmsMigration.DataCase do
 
   setup tags do
     MishkaCmsCore.DataCase.setup_sandbox(tags)
+    rolled_back(tags)
+  end
+
+  @doc """
+  Builds one fixture for a whole module, in its `setup_all`, and answers it, with the module's
+  sandbox (`MishkaCmsCore.DataCase.module_sandbox/0`), as the context of every test:
+
+      setup_all do
+        shared_fixture(fn ->
+          site = create_site!()
+          %{site: site, run: site |> wordpress_run!() |> dry_run!(admin) |> import!(admin)}
+        end)
+      end
+
+  For a module whose tests each start from the same slow import. `build` runs in the `setup_all`
+  process, which owns the sandbox and the `Req.Test` stubs it sets, and answers a map. Each test
+  then starts where the fixture left the database: a savepoint is taken before it and rolled back
+  after it (`rolled_back/1`), and the site and settings caches are put back as it found them, so
+  a test may write as one with a sandbox of its own does. The caches are put back as the module
+  found them once its last test is done.
+  """
+  @spec shared_fixture((-> map())) :: map()
+  def shared_fixture(build) do
+    sites = SiteState.snapshot()
+    settings = SettingsState.snapshot()
+    context = MishkaCmsCore.DataCase.module_sandbox()
+
+    on_exit(fn ->
+      SiteState.restore(sites)
+      SettingsState.restore(settings)
+    end)
+
+    Map.merge(build.(), context)
+  end
+
+  @doc """
+  For a test of a module with a `shared_fixture/1`: takes a savepoint on the module's connection,
+  rolls back to it once the test is done, and puts the settings cache back as the test found it.
+  A test of any other module is left to its own sandbox.
+  """
+  @spec rolled_back(map()) :: :ok
+  def rolled_back(%{module_sandbox: pid}) when is_pid(pid) do
+    settings = SettingsState.snapshot()
+    savepoint!("SAVEPOINT mishka_migration_test")
+
+    on_exit(fn ->
+      savepoint!("ROLLBACK TO SAVEPOINT mishka_migration_test")
+      SettingsState.restore(settings)
+    end)
+  end
+
+  def rolled_back(_tags), do: :ok
+
+  defp savepoint!(statement) do
+    MishkaCmsMigration.Repo.query!(statement, [], sandbox_subtransaction: false)
     :ok
   end
 

@@ -38,6 +38,20 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
   @persian "/2026/02/نصب-وردپرس-روی-سرور"
   @polylang_export Path.expand("../../fixtures/wordpress/wxr/polylang.xml", __DIR__)
 
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    shared_fixture(fn ->
+      stub!(@posts_page)
+      site = create_site!()
+      forget_settings(~w(site.languages), [site.id])
+      {:ok, _} = Settings.put("site.languages", ["en", "fa"], site_id: site.id)
+      blog_routed!(site)
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
+  end
+
   setup do
     stub!(@posts_page)
     site = create_site!()
@@ -106,8 +120,7 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
     end
 
     test "an import serves each post at its WordPress address and redirects only what moved",
-         %{site: site, admin: admin} do
-      run = imported!(site, admin)
+         %{imported: %{site: site, run: run}} do
       pages = blog_pages(site)
 
       assert {pages["blog:post"].path, pages["blog:category"].path, pages["blog:tag"].path,
@@ -181,10 +194,8 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
     end
 
     test "an author with no blogger on the site is sent to the list of posts", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, run: run}
     } do
-      run = imported!(site, admin)
       rules = rules(site)
 
       authors =
@@ -256,10 +267,8 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
     end
 
     test "a second import moves no page again and writes no redirect again", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       before = blog_pages(site)
       again = imported!(site, admin)
 
@@ -270,10 +279,8 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
     end
 
     test "a second dry run plans a redirect only for what its own walk plans to write", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin}
     } do
-      imported!(site, admin)
       again = site |> wordpress_run!(admin, %{}) |> dry_run!(admin)
 
       planned_media =
@@ -321,11 +328,8 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
     end
 
     test "a rule is out of date unless it sends to the post's own path, query and host", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, admin: admin, run: run}
     } do
-      run = imported!(site, admin)
-
       {:ok, item} =
         MishkaCmsMigration.Source.Item.build(%{
           kind: "post_redirect",
@@ -447,11 +451,8 @@ defmodule MishkaCmsMigration.Targets.KeepAddressesTest do
 
   describe "the posts list page" do
     test "WordPress's posts page serves the list, and that page is not imported", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, run: run}
     } do
-      run = imported!(site, admin)
-
       assert %{path: "/:lang/news", extra: %{"record" => "blog:home"}} =
                blog_pages(site)["blog:home"]
 

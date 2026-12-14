@@ -31,6 +31,19 @@ config :mishka_cms_migration, MishkaCmsMigration.Targets.CmsMedia,
 config :mishka_cms_migration, MishkaCmsMigration.Targets.CmsStylesheet,
   req_options: [plug: {Req.Test, MishkaCmsMigration.Sources.WordPress}]
 
+# An export file a run is handed by its address is downloaded from a stub of its own, which a test
+# answers with the file it hands over.
+config :mishka_cms_migration, MishkaCmsMigration.Resources.Changes.SourceFile,
+  req_options: [plug: {Req.Test, MishkaCmsMigration.Resources.Changes.SourceFile}]
+
+# The recorded WordPress answers on http://localhost:8089, so a person may connect to a private
+# address, as in development; an agent never may (see "Safe addresses" in `MishkaCmsMigration.Source`).
+# A checked address resolves through `MishkaCmsMigration.Test.Resolver`, never the network.
+config :mishka_cms_migration, allow_private_addresses: true
+
+config :mishka_cms_core, MishkaCmsCore.Runtime.SafeFetch,
+  resolver: &MishkaCmsMigration.Test.Resolver.addresses/1
+
 # The files an import stores go under `tmp/`, which `test_helper.exs` empties before each run; the
 # rows that name them are rolled back with each test.
 config :mishka_cms_core,
@@ -94,6 +107,10 @@ config :mishka_cms_core, seed_announce: false
 # EVERY TEST SIGNS IN FROM 127.0.0.1, so the limits the CMS ships with would throttle the suite long
 # before they throttled anybody guessing a password.
 config :mishka_cms_core, MishkaCmsCore.Accounts.AuthRateLimit, limit: 1_000_000
+
+# A picture is read inline, in a process of the test BEAM, instead of a peer BEAM started for each
+# upload; only a test build reads this (`MishkaCmsCore.Isolated`).
+config :mishka_cms_core, MishkaCmsCore.Isolated, mode: :inline
 
 # Hashing is the single slowest thing in a suite that creates a user per test.
 config :bcrypt_elixir, log_rounds: 1

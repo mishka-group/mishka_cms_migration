@@ -39,6 +39,10 @@ defmodule MishkaCmsMigration.Targets.Helpers.SeoTags do
   (`MishkaCmsMigration.Sources.WordPress`).
 
   An item without `"seo"` has no tags.
+
+  A tag the core's head refuses (`MishkaCmsCore.Runtime.Seo.refused_tag/1`), such as a canonical
+  or a share image whose address is a `javascript:` one, is left out, so the item is still written
+  and the page stays safe; the report names it (`note/2`: `"head_tags_left_out: <markup>"`).
   """
 
   alias MishkaCmsCore.Runtime.Seo
@@ -69,10 +73,42 @@ defmodule MishkaCmsMigration.Targets.Helpers.SeoTags do
       tag("meta", %{"name" => "twitter:image"}, differing(twitter_image, og_image)),
       tag("meta", %{"name" => "twitter:card"}, seo["twitter_card"])
     ]
-    |> Enum.reject(&is_nil/1)
+    |> Enum.reject(&(is_nil(&1) or refused(&1)))
   end
 
   def call(_item, _context, _featured), do: []
+
+  @doc """
+  What the report says of the tags of `item` the core's head refuses, which `call/3` leaves out:
+  `"head_tags_left_out: <markup>, <markup>"`, else `nil`. Only an address can be refused: the
+  canonical and a share image the source keeps on another site, which this reads with no query.
+  """
+  @spec note(Item.t(), Target.context()) :: String.t() | nil
+  def note(%Item{attrs: %{"seo" => %{} = seo}}, context) do
+    [
+      tag("link", %{"rel" => "canonical"}, seo["canonical"]),
+      tag("meta", %{"property" => "og:image"}, addressed(seo, "image", context)),
+      tag("meta", %{"name" => "twitter:image"}, addressed(seo, "twitter_image", context))
+    ]
+    |> Enum.flat_map(&(&1 |> refused() |> List.wrap()))
+    |> left_out()
+  end
+
+  def note(_item, _context), do: nil
+
+  defp refused(nil), do: nil
+  defp refused(tag), do: Seo.refused_tag([tag])
+
+  defp left_out([]), do: nil
+  defp left_out(markups), do: "head_tags_left_out: " <> Enum.join(markups, ", ")
+
+  # A share image the source names by its file is the site's own Media address, never a script.
+  defp addressed(seo, field, context) do
+    case seo[field <> "_id"] do
+      nil -> located(seo[field], nil, nil, context)
+      _file -> nil
+    end
+  end
 
   defp tag(_tag, _attrs, nil), do: nil
   defp tag(tag, attrs, value), do: Seo.stored_tag(tag, attrs, value)

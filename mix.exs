@@ -50,32 +50,32 @@ defmodule MishkaCmsMigration.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:decimal, "~> 3.2"},
-      {:sourceror, "~> 1.13", only: [:dev, :test]},
-      {:lazy_html, "~> 0.1"},
-      {:ash_postgres, "~> 2.15"},
-      {:ash_phoenix, "~> 2.3"},
-      {:ash, "~> 3.39 and >= 3.39.1"},
-      {:oban, "~> 2.24"},
+      {:decimal, "~> 3.2 and >= 3.2.1"},
+      {:sourceror, "~> 1.13 and >= 1.13.0", only: [:dev, :test]},
+      {:lazy_html, "~> 0.1.16"},
+      {:ash_postgres, "~> 2.16 and >= 2.16.0"},
+      {:ash_phoenix, "~> 2.3 and >= 2.3.26"},
+      {:ash, "~> 3.42 and >= 3.42.0"},
+      {:oban, "~> 2.24 and >= 2.24.3"},
       {:ash_oban, "~> 0.10.3"},
-      {:req, "~> 0.7"},
-      mishka_dep(:mishka_installer, "~> 0.1.18"),
-      mishka_dep(:guarded_struct, "~> 0.1.11", override: true),
+      {:req, "~> 0.7.5"},
+      mishka_dep(:mishka_installer, "~> 0.1.19"),
+      mishka_dep(:guarded_struct, "~> 0.1.12", override: true),
       {:igniter, "~> 0.8", only: [:dev, :test]},
-      mishka_dep(:mishka_cms_core, "~> 0.0.8"),
-      mishka_dep(:mishka_gervaz, "~> 0.0.14"),
-      mishka_dep(:mishka_slug, "~> 0.0.4"),
+      mishka_dep(:mishka_cms_core, "~> 0.0.9"),
+      mishka_dep(:mishka_gervaz, "~> 0.0.15"),
+      mishka_dep(:mishka_slug, "~> 0.0.5"),
       # A site may run without the Blog; its categories and tags are imported only where it is.
-      mishka_dep(:mishka_blog, "~> 0.0.5", optional: true),
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:sobelow, "~> 0.18", only: [:dev, :test], runtime: false},
-      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
-      {:jump_credo_checks, "~> 0.7", only: [:dev, :test], runtime: false},
-      {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false},
-      {:ex_dna, "~> 1.5", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      mishka_dep(:mishka_blog, "~> 0.0.6", optional: true),
+      {:credo, "~> 1.7 and >= 1.7.19", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
+      {:mix_audit, "~> 2.1 and >= 2.1.5", only: [:dev, :test], runtime: false},
+      {:jump_credo_checks, "~> 0.7.1", only: [:dev, :test], runtime: false},
+      {:ex_slop, "~> 0.4.5", only: [:dev, :test], runtime: false},
+      {:ex_dna, "~> 1.6 and >= 1.6.0", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4 and >= 1.4.9", only: [:dev, :test], runtime: false},
       # `mix hex.publish` builds the docs with it.
-      {:ex_doc, "~> 0.40", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}
     ]
   end
 

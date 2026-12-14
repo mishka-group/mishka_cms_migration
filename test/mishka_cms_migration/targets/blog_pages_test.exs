@@ -35,6 +35,20 @@ defmodule MishkaCmsMigration.Targets.BlogPagesTest do
   @post "/:lang/blog/:slug"
   @tags "/:lang/blog/tags"
 
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    shared_fixture(fn ->
+      stub!(@posts_page)
+      site = create_site!()
+      forget_settings(~w(site.languages), [site.id])
+      {:ok, _} = Settings.put("site.languages", ["en", "fa"], site_id: site.id)
+      site_routed!(site)
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
+  end
+
   setup do
     stub!(@posts_page)
     site = create_site!()
@@ -69,10 +83,8 @@ defmodule MishkaCmsMigration.Targets.BlogPagesTest do
 
   describe "a site with no Blog pages" do
     test "use creates every one where the run serves posts, at the WordPress addresses", %{
-      site: site,
-      admin: admin
+      imported: %{site: site, run: run}
     } do
-      run = imported!(site, admin)
       pages = blog_pages(site)
 
       assert map_size(pages) == length(Provision.page_paths())
@@ -115,8 +127,7 @@ defmodule MishkaCmsMigration.Targets.BlogPagesTest do
       assert run.extra["blog_pages"] == dry.extra["blog_pages"]
     end
 
-    test "a second import creates and moves nothing", %{site: site, admin: admin} do
-      imported!(site, admin)
+    test "a second import creates and moves nothing", %{imported: %{site: site, admin: admin}} do
       before = blog_pages(site)
       again = imported!(site, admin)
 

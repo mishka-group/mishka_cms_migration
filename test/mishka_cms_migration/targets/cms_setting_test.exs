@@ -22,6 +22,17 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
   @admin ["admin:dashboard:migration", "admin:dashboard:runtime:media", "admin:dashboard:setting"]
   @keys ["site.title", "site.tagline", "site.logo", "site.favicon", "site.app_icon"]
 
+  # One default import of the recorded site for the module, which the tests that start from it
+  # share; each test's own writes are rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    shared_fixture(fn ->
+      stub!()
+      site = create_site!()
+      admin = migration_admin!(site, @admin)
+      %{imported: %{site: site, admin: admin, run: imported!(site, admin)}}
+    end)
+  end
+
   setup do
     stub!()
     site = create_site!()
@@ -241,9 +252,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
   end
 
   describe "a second run" do
-    test "leaves alone what WordPress did not change", %{site: site, admin: admin} do
-      imported!(site, admin)
-
+    test "leaves alone what WordPress did not change", %{imported: %{site: site, admin: admin}} do
       run = imported!(site, admin)
 
       assert %{
@@ -256,8 +265,7 @@ defmodule MishkaCmsMigration.Targets.CmsSettingTest do
     end
 
     test "writes over a name WordPress changed, in the same setting, unless an admin changed it since",
-         %{site: site, admin: admin} do
-      imported!(site, admin)
+         %{imported: %{site: site, admin: admin}} do
       [before] = site_rows(site, "site.title")
       stub!(index_with(%{"name" => "Mishka &amp; Friends"}))
 

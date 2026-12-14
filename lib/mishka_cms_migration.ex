@@ -86,6 +86,8 @@ defmodule MishkaCmsMigration do
       define :finish_items, action: :finish_items, args: [:report, :status]
       define :fail_run, action: :fail, args: [:error]
       define :record_progress, action: :record_progress, args: [:progress]
+      define :import_choices, action: :import_choices
+      define :master_import_choices, action: :master_import_choices
     end
 
     resource MishkaCmsMigration.MigrationItem do
