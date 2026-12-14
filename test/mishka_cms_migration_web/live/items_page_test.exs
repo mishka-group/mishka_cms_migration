@@ -32,10 +32,40 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
   @table "#migration-items-table"
   @filter "migration-items-table_migration_items-filter"
 
-  setup %{conn: conn} do
-    site = create_site!(name: "localhost", host: "localhost", master: true)
+  # One import of the recorded site for the whole module; each test starts from it and what it
+  # writes is rolled back (`MishkaCmsMigration.DataCase.shared_fixture/1`).
+  setup_all do
+    MishkaCmsMigration.DataCase.shared_fixture(fn ->
+      site = create_site!(name: "localhost", host: "localhost", master: true)
+      :ok = served!(site)
+      stub!()
+      admin = migration_admin!(site, @admin)
 
-    :ok =
+      run =
+        %{
+          source: "wordpress",
+          connection: %{"url" => "http://localhost:8089", "user" => "admin"},
+          secret: "app password"
+        }
+        |> MishkaCmsMigration.create_run!(actor: admin, tenant: site.id)
+        |> dry_run!(admin)
+        |> import!(admin)
+
+      %{site: site, admin: admin, run: run}
+    end)
+  end
+
+  setup %{conn: conn, site: site} do
+    :ok = served!(site)
+    stub!()
+    Req.Test.set_req_test_to_shared()
+    on_exit(&Req.Test.set_req_test_to_private/0)
+
+    {:ok, conn: on_host(conn, "localhost")}
+  end
+
+  defp served!(site),
+    do:
       SiteState.save(%{
         id: site.id,
         name: site.name,
@@ -44,24 +74,6 @@ defmodule MishkaCmsMigrationWeb.Live.ItemsPageTest do
         active: true,
         master: true
       })
-
-    stub!()
-    Req.Test.set_req_test_to_shared()
-    on_exit(&Req.Test.set_req_test_to_private/0)
-    admin = migration_admin!(site, @admin)
-
-    run =
-      %{
-        source: "wordpress",
-        connection: %{"url" => "http://localhost:8089", "user" => "admin"},
-        secret: "app password"
-      }
-      |> MishkaCmsMigration.create_run!(actor: admin, tenant: site.id)
-      |> dry_run!(admin)
-      |> import!(admin)
-
-    {:ok, conn: on_host(conn, "localhost"), site: site, admin: admin, run: run}
-  end
 
   defp stored(site),
     do: MigrationItem |> Ash.read!(tenant: site.id, authorize?: false) |> Enum.sort_by(& &1.id)
