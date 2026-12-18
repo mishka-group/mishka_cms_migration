@@ -64,6 +64,7 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
 
   use MishkaCmsCore.ExtensionLiveView
 
+  alias MishkaCmsCore.Runtime.Idna
   alias MishkaCmsCoreWeb.Live.Admin.Components.ActivityFeed
   alias MishkaCmsMigration.{MigrationRun, Source}
   alias MishkaCmsMigrationWeb.Flash
@@ -279,5 +280,5 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
   defp connected_to(%MigrationRun{extra: %{"name" => name}}) when is_binary(name) and name != "",
     do: name
 
-  defp connected_to(%MigrationRun{source_host: host}), do: host
+  defp connected_to(%MigrationRun{source_host: host}), do: Idna.display(host)
 end

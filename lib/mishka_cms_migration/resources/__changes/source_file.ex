@@ -66,7 +66,7 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias Ash.Error.Changes.InvalidArgument
-  alias MishkaCmsCore.Runtime.{AgentHeex, Media, SafeFetch}
+  alias MishkaCmsCore.Runtime.{AgentHeex, Idna, Media, SafeFetch}
   alias MishkaCmsMigration.Source
 
   @handovers [:file, :file_address, :file_content]
@@ -193,7 +193,7 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
   defp new_copy, do: Path.join(files_dir(), Ash.UUID.generate() <> ".xml")
 
   defp fetched(address, :file_address, copy, upload, context) do
-    with {:ok, uri} <- address |> URI.new() |> addressed(upload),
+    with {:ok, uri} <- address |> ascii_uri() |> addressed(upload),
          :ok <- folder() do
       context |> AgentHeex.agent?() |> Source.checked?() |> download(uri, copy, upload)
     end
@@ -208,6 +208,10 @@ defmodule MishkaCmsMigration.Resources.Changes.SourceFile do
          :ok <- folder() do
       copy |> File.write(bytes) |> stored()
     end
+  end
+
+  defp ascii_uri(address) do
+    with {:ok, ascii} <- Idna.url(address), do: URI.new(ascii)
   end
 
   defp addressed({:ok, %URI{scheme: scheme, host: host, path: path} = uri}, upload)

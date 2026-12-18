@@ -276,7 +276,7 @@ defmodule MishkaCmsMigration.MigrationRun do
 
   alias Ash.Error.Changes.InvalidAttribute
   alias MishkaCmsCore.Accounts.Checks.AccessPermissions
-  alias MishkaCmsCore.Runtime.Languages
+  alias MishkaCmsCore.Runtime.{Idna, Languages}
   alias MishkaCmsCore.Runtime.Resources.Validations.TenantContext
 
   alias MishkaCmsMigration.Resources.Changes.{
@@ -285,7 +285,8 @@ defmodule MishkaCmsMigration.MigrationRun do
     EnqueueJob,
     PickedItems,
     Reason,
-    SourceFile
+    SourceFile,
+    SourceHost
   }
 
   alias MishkaCmsMigration.Resources.Calculations.Decisions
@@ -637,7 +638,7 @@ defmodule MishkaCmsMigration.MigrationRun do
           end
 
           render fn record ->
-            assigns = %{host: record.source_host, name: record.extra["name"]}
+            assigns = %{host: Idna.display(record.source_host), name: record.extra["name"]}
 
             ~H"""
             <div class="min-w-0">
@@ -1215,6 +1216,7 @@ defmodule MishkaCmsMigration.MigrationRun do
       end
 
       validate {TenantContext, require_master: false}
+      change SourceHost
       change MishkaCmsMigration.Resources.Changes.Choices
       change &MishkaCmsMigration.MigrationRun.take_secret/2
       change {SourceFile, step: :take}
@@ -1270,6 +1272,7 @@ defmodule MishkaCmsMigration.MigrationRun do
 
       validate {TenantContext, require_master: true}
       validate present(:site_id), message: @pick_site
+      change SourceHost
       change MishkaCmsMigration.Resources.Changes.Choices
       change &MishkaCmsMigration.MigrationRun.take_secret/2
       change {SourceFile, step: :take}

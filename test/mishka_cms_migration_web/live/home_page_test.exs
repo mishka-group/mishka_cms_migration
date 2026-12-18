@@ -1361,6 +1361,29 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
     end
   end
 
+  describe "the runs table shows the host a run reads from" do
+    setup %{site: site} do
+      for {plugin, event} <- fake_plugins(), do: register_plugin!(plugin, event)
+      {:ok, admin: migration_admin!(site)}
+    end
+
+    test "in Unicode where that is safe, and a look-alike in its ACE form", %{
+      conn: conn,
+      site: site,
+      admin: admin
+    } do
+      create_run!(site, admin, %{}, %{source_host: "bücher.de"})
+      create_run!(site, admin, %{}, %{source_host: "аррӏе.com"})
+
+      html = conn |> open!(admin) |> render()
+
+      assert html =~ "bücher.de"
+      refute html =~ "xn--bcher-kva.de"
+      assert html =~ "xn--80ak6aa92e.com"
+      refute html =~ "аррӏе.com"
+    end
+  end
+
   describe "the runs table filters" do
     setup %{site: site} do
       for {plugin, event} <- fake_plugins(), do: register_plugin!(plugin, event)

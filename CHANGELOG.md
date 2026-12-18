@@ -1,3 +1,9 @@
+# Changelog for MishkaCmsMigration 0.0.7
+
+- A run's `source_host` is kept in ACE form (`MishkaCmsMigration.Resources.Changes.SourceHost`, through `MishkaCmsCore.Runtime.Idna`): `bücher.de`, ` BÜCHER.DE ` and `xn--bcher-kva.de` are one host, `bücher.de:8443` keeps its port as `xn--bcher-kva.de:8443`, and a name that is not valid (`xn--zz.com`, `ab--cd.com`) is refused with a sentence on `source_host` instead of being stored. Needs mishka_cms_core 0.0.10
+- An address in Unicode is the same host as its ACE spelling wherever the migration compares or reaches one: `MishkaCmsMigration.Source.url_host/1` answers the ACE host (and `nil` for a name that is not valid) for the media, links, menus and SEO tags it tells apart from the run's `source_host`, WordPress's own links to its posts match its home however the host is spelled (`Source.ace_host/1`), `Source.reach/2` reaches `https://bücher.de/x` at `xn--bcher-kva.de` also on a node that allows private addresses (`SafeFetch` already did for the others), and an export file handed by `file_address` may be at an address in Unicode
+- The host a run reads from is shown to an admin in Unicode where that is safe (`MishkaCmsCore.Runtime.Idna.display/1`), in the runs table, the run's facts and stop messages and the Items page, so `xn--bcher-kva.de` reads `bücher.de` while a look-alike such as the Cyrillic `аррӏе.com` stays `xn--80ak6aa92e.com`
+
 # Changelog for MishkaCmsMigration 0.0.6
 
 - A page's or a post's SEO tag the core's head refuses (`MishkaCmsCore.Runtime.Seo.refused_tag/1`), such as a `javascript:` canonical or share image kept at the source, is left out and the item is still written; the report names it (`"head_tags_left_out: <markup>"`, `MishkaCmsMigration.Targets.Helpers.SeoTags.note/2`)

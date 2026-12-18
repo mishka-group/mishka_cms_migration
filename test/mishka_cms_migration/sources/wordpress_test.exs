@@ -1072,6 +1072,26 @@ defmodule MishkaCmsMigration.Sources.WordPressTest do
       assert posts["52"].attrs["links"] == %{}
     end
 
+    test "a post's link to the site's own post is found whichever way the host is spelled, in Unicode or in ACE form" do
+      stub!()
+      conn = connected!()
+      [row] = Enum.filter(recorded("posts"), &(&1["id"] == 52))
+      post = "/2026/01/welcome-to-the-mishka-test-blog/"
+      content = ~s(<a href="http://xn--bcher-kva.de:8089#{post}">welcome</a>)
+      row = put_in(row, ["content", "raw"], content)
+
+      for home <- ["http://Bücher.de:8089", "http://xn--bcher-kva.de:8089"] do
+        context = Map.put(@context, :conn, %{conn | index: %{conn.index | "home" => home}})
+
+        assert {:ok, %{attrs: %{"links" => links}}} = WordPress.normalize(row, "post", context)
+
+        assert links == %{
+                 "http://xn--bcher-kva.de:8089#{post}" => "welcome-to-the-mishka-test-blog"
+               },
+               home
+      end
+    end
+
     test "a post's and a page's links to the site's pages name the page's address and id, and its other links are left out" do
       team = %{"link" => "http://localhost:8089/about/team/", "id" => "25"}
 
