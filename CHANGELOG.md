@@ -1,3 +1,7 @@
+# Changelog for MishkaCmsMigration 0.0.7
+
+- A run's `source_host` is kept in ACE form (`MishkaCmsMigration.Resources.Changes.SourceHost`, through `MishkaCmsCore.Runtime.Idna`): `bücher.de`, ` BÜCHER.DE ` and `xn--bcher-kva.de` are one host, `bücher.de:8443` keeps its port as `xn--bcher-kva.de:8443`, and a name that is not valid (`xn--zz.com`, `ab--cd.com`) is refused with a sentence on `source_host` instead of being stored. Needs mishka_cms_core 0.0.10
+
 # Changelog for MishkaCmsMigration 0.0.6
 
 - A page's or a post's SEO tag the core's head refuses (`MishkaCmsCore.Runtime.Seo.refused_tag/1`), such as a `javascript:` canonical or share image kept at the source, is left out and the item is still written; the report names it (`"head_tags_left_out: <markup>"`, `MishkaCmsMigration.Targets.Helpers.SeoTags.note/2`)
