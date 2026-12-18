@@ -1268,9 +1268,12 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp on_site?(%URI{scheme: scheme, host: host}, %URI{host: home})
        when scheme in [nil, "http", "https"] and is_binary(host) and is_binary(home),
-       do: String.downcase(host) == String.downcase(home)
+       do: same_host?(Source.ace_host(host), Source.ace_host(home))
 
   defp on_site?(_uri, _home), do: false
+
+  defp same_host?(host, host) when is_binary(host), do: true
+  defp same_host?(_host, _other), do: false
 
   defp reference(%URI{query: query}, href), do: query |> query_id() |> by_id_or_path(href)
 

@@ -182,6 +182,33 @@ defmodule MishkaCmsMigration.Targets.CmsMediaTest do
       assert map_size(media(site)) == files() - 3
     end
 
+    test "downloads a file whose address writes the host in Unicode when the run keeps it in ACE form",
+         %{site: site, admin: admin} do
+      stub!(
+        listed_media(fn
+          %{"id" => 5} = row ->
+            %{row | "source_url" => "http://Bücher.de:8089#{@uploads}cover.jpg"}
+
+          row ->
+            row
+        end)
+      )
+
+      run =
+        %{
+          source: "wordpress",
+          connection: %{@connection | "url" => "http://xn--bcher-kva.de:8089"}
+        }
+        |> Map.put(:secret, "app password")
+        |> MishkaCmsMigration.create_run!(actor: admin, tenant: site.id)
+        |> dry_run!(admin)
+        |> import!(admin)
+
+      assert run.source_host == "xn--bcher-kva.de:8089"
+      assert outcomes(run)["5"] == {:created, nil}
+      assert "xn--bcher-kva.de#{@uploads}cover.jpg" in downloads()
+    end
+
     test "leaves out a file sent as another type, one whose bytes are not its type and one bigger than Media takes, and fails one the source does not send",
          %{site: site, admin: admin} do
       stub!(%{

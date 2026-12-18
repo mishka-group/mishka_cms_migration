@@ -146,7 +146,7 @@ defmodule MishkaCmsMigration.Source do
 
   use Gettext, backend: MishkaCmsCore.Gettext
 
-  alias MishkaCmsCore.Runtime.SafeFetch
+  alias MishkaCmsCore.Runtime.{Idna, SafeFetch}
   alias MishkaCmsMigration.Source.Refused
   alias MishkaInstaller.Event.Event
 
@@ -369,9 +369,10 @@ defmodule MishkaCmsMigration.Source do
   defp answered({:error, :not_installed}, _ask, none), do: none
 
   @doc """
-  The host of a connection's `"url"`, lower-cased and with its port when it is not the scheme's
-  own (`localhost:8089`), or `nil` when it has no address with a host: what `use` answers as
-  `c:host/1`.
+  The host of a connection's `"url"` in the form a run keeps (`ace_host/1`) and with its port when
+  it is not the scheme's own (`localhost:8089`, `xn--bcher-kva.de:8443`), or `nil` when it has no
+  address with a host or a host that is not a valid name: what `use` answers as `c:host/1`, and
+  what an address in a page's content is compared with the run's `source_host` as.
   """
   @spec url_host(map()) :: String.t() | nil
   def url_host(%{"url" => url}) when is_binary(url),
@@ -403,10 +404,29 @@ defmodule MishkaCmsMigration.Source do
         String.trim("#{url} #{descriptor}")
       end)
 
+  @doc """
+  A host name as a run keeps and compares it, lower-cased and, when it is written in Unicode
+  (`Bücher.de`), in its ACE form (`xn--bcher-kva.de`), so a link spelled either way is one host.
+  `nil` when the name is not valid. An ASCII name is only lower-cased.
+  """
+  @spec ace_host(String.t()) :: String.t() | nil
+  def ace_host(host) when is_binary(host) do
+    case Idna.ascii?(host) do
+      true -> String.downcase(host)
+      false -> host |> Idna.host() |> converted()
+    end
+  end
+
+  defp converted({:ok, ace}), do: ace
+  defp converted({:error, _refused}), do: nil
+
   defp host_of(%URI{host: host} = uri) when is_binary(host) and host != "",
-    do: String.downcase(host) <> port_of(uri)
+    do: host |> ace_host() |> with_port(uri)
 
   defp host_of(_uri), do: nil
+
+  defp with_port(nil, _uri), do: nil
+  defp with_port(host, uri), do: host <> port_of(uri)
 
   defp port_of(%URI{scheme: scheme, port: port}) when is_integer(port),
     do: port_suffix(port, URI.default_port(scheme))
@@ -554,7 +574,12 @@ defmodule MishkaCmsMigration.Source do
 
   defp answered_at(refused, _request), do: refused
 
-  defp reached(false, url), do: {:ok, %{url: url, connect_options: []}}
+  defp reached(false, url) do
+    case Idna.url(url) do
+      {:ok, ascii} -> {:ok, %{url: ascii, connect_options: []}}
+      {:error, reason} -> {:error, {:unsafe_address, Idna.message(reason)}}
+    end
+  end
 
   defp reached(true, url) do
     with {:error, sentence} <- SafeFetch.check(url), do: {:error, {:unsafe_address, sentence}}

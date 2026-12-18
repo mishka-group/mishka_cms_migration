@@ -1,6 +1,7 @@
 # Changelog for MishkaCmsMigration 0.0.7
 
 - A run's `source_host` is kept in ACE form (`MishkaCmsMigration.Resources.Changes.SourceHost`, through `MishkaCmsCore.Runtime.Idna`): `bücher.de`, ` BÜCHER.DE ` and `xn--bcher-kva.de` are one host, `bücher.de:8443` keeps its port as `xn--bcher-kva.de:8443`, and a name that is not valid (`xn--zz.com`, `ab--cd.com`) is refused with a sentence on `source_host` instead of being stored. Needs mishka_cms_core 0.0.10
+- An address in Unicode is the same host as its ACE spelling wherever the migration compares or reaches one: `MishkaCmsMigration.Source.url_host/1` answers the ACE host (and `nil` for a name that is not valid) for the media, links, menus and SEO tags it tells apart from the run's `source_host`, WordPress's own links to its posts match its home however the host is spelled (`Source.ace_host/1`), `Source.reach/2` reaches `https://bücher.de/x` at `xn--bcher-kva.de` also on a node that allows private addresses (`SafeFetch` already did for the others), and an export file handed by `file_address` may be at an address in Unicode
 
 # Changelog for MishkaCmsMigration 0.0.6
 
