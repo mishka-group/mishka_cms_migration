@@ -59,6 +59,7 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.RunDetails do
 
   alias MishkaCmsCore.Dashboard.Widget
   alias MishkaCmsCore.Localized
+  alias MishkaCmsCore.Runtime.Idna
   alias MishkaCmsMigration.{MigrationRun, Report, Source}
   alias MishkaCmsMigration.MigrationRun.Options
   alias MishkaCmsMigrationWeb.Live.Admin.Dashboard.{LanguageNotice, PasswordNotice}
@@ -903,13 +904,13 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.RunDetails do
   defp stopped_because("unreachable", run),
     do:
       gettext("Nothing answered at %{host}. Once the site is up again, start a new run.",
-        host: run.source_host
+        host: Idna.display(run.source_host)
       )
 
   defp stopped_because("no_site", run),
     do:
       gettext("%{host} answered, but not as a %{source} site.",
-        host: run.source_host,
+        host: Idna.display(run.source_host),
         source: Source.label(run.source)
       )
 
@@ -1040,7 +1041,8 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.RunDetails do
        when scheme in ["http", "https"] and is_binary(site) and site != "",
        do: %{key: "home", label: gettext("Address"), value: shown_address(home), href: home}
 
-  defp addressed(_not_a_web_address, _home, host), do: fact("home", gettext("Address"), host)
+  defp addressed(_not_a_web_address, _home, host),
+    do: fact("home", gettext("Address"), Idna.display(host))
 
   defp shown_address(home),
     do: home |> String.replace(~r{^https?://}, "") |> String.trim_trailing("/")

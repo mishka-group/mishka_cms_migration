@@ -28,7 +28,7 @@ SPDX-License-Identifier: Apache-2.0
       >
         {gettext(
           "Everything this site has of %{host} (%{source}), and what each run did with it.",
-          host: @run.source_host,
+          host: MishkaCmsCore.Runtime.Idna.display(@run.source_host),
           source: @source
         )}
       </div>

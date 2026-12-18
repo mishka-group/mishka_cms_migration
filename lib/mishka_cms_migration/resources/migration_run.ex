@@ -276,7 +276,7 @@ defmodule MishkaCmsMigration.MigrationRun do
 
   alias Ash.Error.Changes.InvalidAttribute
   alias MishkaCmsCore.Accounts.Checks.AccessPermissions
-  alias MishkaCmsCore.Runtime.Languages
+  alias MishkaCmsCore.Runtime.{Idna, Languages}
   alias MishkaCmsCore.Runtime.Resources.Validations.TenantContext
 
   alias MishkaCmsMigration.Resources.Changes.{
@@ -638,7 +638,7 @@ defmodule MishkaCmsMigration.MigrationRun do
           end
 
           render fn record ->
-            assigns = %{host: record.source_host, name: record.extra["name"]}
+            assigns = %{host: Idna.display(record.source_host), name: record.extra["name"]}
 
             ~H"""
             <div class="min-w-0">
