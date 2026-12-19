@@ -51,7 +51,7 @@ defmodule MishkaCmsMigration.MixProject do
   defp deps do
     [
       {:decimal, "~> 3.2"},
-      {:sourceror, "~> 1.13", only: [:dev, :test]},
+      {:sourceror, "~> 1.13"},
       {:lazy_html, "~> 0.1.16"},
       {:ash_postgres, "~> 2.16"},
       {:ash_phoenix, "~> 2.3"},
