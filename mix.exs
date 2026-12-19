@@ -61,8 +61,7 @@ defmodule MishkaCmsMigration.MixProject do
       {:req, "~> 0.7.5"},
       mishka_dep(:mishka_installer, "~> 0.1.19"),
       mishka_dep(:guarded_struct, "~> 0.1.12", override: true),
-      # TODO: drop override after igniter_css/igniter_js release with igniter ~> 0.9
-      {:igniter, "~> 0.9", only: [:dev, :test], override: true},
+      {:igniter, "~> 0.9", only: [:dev, :test]},
       # TODO: drop override after ash_authentication allows bcrypt_elixir ~> 4.0
       {:bcrypt_elixir, "~> 4.0", override: true},
       mishka_dep(:mishka_cms_core, "~> 0.0.10"),
