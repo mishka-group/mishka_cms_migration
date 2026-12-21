@@ -5,7 +5,7 @@
 defmodule MishkaCmsMigration.MixProject do
   use Mix.Project
 
-  @version "0.0.6"
+  @version "0.0.7"
   @source_url "https://github.com/mishka-group/mishka_cms_migration"
 
   def project do
@@ -52,32 +52,32 @@ defmodule MishkaCmsMigration.MixProject do
     [
       {:decimal, "~> 3.2"},
       {:sourceror, "~> 1.13"},
-      {:lazy_html, "~> 0.1.16"},
+      {:lazy_html, "~> 0.1"},
       {:ash_postgres, "~> 2.16"},
       {:ash_phoenix, "~> 2.3"},
       {:ash, "~> 3.42"},
       {:oban, "~> 2.24"},
-      {:ash_oban, "~> 0.10.3"},
-      {:req, "~> 0.7.5"},
+      {:ash_oban, "~> 0.10"},
+      {:req, "~> 0.7"},
       mishka_dep(:mishka_installer, "~> 0.1.19"),
       mishka_dep(:guarded_struct, "~> 0.1.12", override: true),
       {:igniter, "~> 0.9", only: [:dev, :test]},
-      # TODO: drop override after ash_authentication allows bcrypt_elixir ~> 4.0
-      {:bcrypt_elixir, "~> 4.0", override: true},
+      # TODO: raise to ~> 4.0 after ash_authentication allows bcrypt_elixir ~> 4.0
+      {:bcrypt_elixir, "~> 3.3"},
       mishka_dep(:mishka_cms_core, "~> 0.0.10"),
-      mishka_dep(:mishka_gervaz, "~> 0.0.15"),
+      mishka_dep(:mishka_gervaz, "~> 0.0.16"),
       mishka_dep(:mishka_slug, "~> 0.0.5"),
       # A site may run without the Blog; its categories and tags are imported only where it is.
-      mishka_dep(:mishka_blog, "~> 0.0.6", optional: true),
+      mishka_dep(:mishka_blog, "~> 0.0.7", optional: true),
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.20", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
-      {:jump_credo_checks, "~> 0.7.1", only: [:dev, :test], runtime: false},
-      {:ex_slop, "~> 0.4.5", only: [:dev, :test], runtime: false},
+      {:jump_credo_checks, "~> 0.7", only: [:dev, :test], runtime: false},
+      {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false},
       {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       # `mix hex.publish` builds the docs with it.
-      {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.40", only: :dev, runtime: false}
     ]
   end
 

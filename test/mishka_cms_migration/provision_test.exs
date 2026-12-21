@@ -33,6 +33,21 @@ defmodule MishkaCmsMigration.ProvisionTest do
     refute Enum.any?(definitions, &String.starts_with?(&1.key, "mishka_cms_migration."))
   end
 
+  test "its manifest lists the permission names it ships and no bundle, page or snippet" do
+    manifest = MishkaCmsMigration.Provision.manifest()
+
+    assert manifest.app == :mishka_cms_migration
+
+    assert Enum.map(manifest.permissions, &elem(&1, 0)) == [
+             "admin:dashboard:migration",
+             "admin:api:migration"
+           ]
+
+    refute Map.has_key?(manifest, :bundle_path)
+    refute Map.has_key?(manifest, :pages)
+    refute Map.has_key?(manifest, :snippet)
+  end
+
   test "installing it creates the migration area, which a site's admin is then granted and uses" do
     for {plugin, event} <- fake_plugins(), do: register_plugin!(plugin, event)
     site = create_site!()
