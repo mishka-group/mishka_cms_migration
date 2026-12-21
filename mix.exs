@@ -65,7 +65,7 @@ defmodule MishkaCmsMigration.MixProject do
       # TODO: raise to ~> 4.0 after ash_authentication allows bcrypt_elixir ~> 4.0
       {:bcrypt_elixir, "~> 3.3"},
       mishka_dep(:mishka_cms_core, "~> 0.0.10"),
-      mishka_dep(:mishka_gervaz, "~> 0.0.15"),
+      mishka_dep(:mishka_gervaz, "~> 0.0.16"),
       mishka_dep(:mishka_slug, "~> 0.0.5"),
       # A site may run without the Blog; its categories and tags are imported only where it is.
       mishka_dep(:mishka_blog, "~> 0.0.6", optional: true),
