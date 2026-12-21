@@ -68,7 +68,7 @@ defmodule MishkaCmsMigration.MixProject do
       mishka_dep(:mishka_gervaz, "~> 0.0.16"),
       mishka_dep(:mishka_slug, "~> 0.0.5"),
       # A site may run without the Blog; its categories and tags are imported only where it is.
-      mishka_dep(:mishka_blog, "~> 0.0.6", optional: true),
+      mishka_dep(:mishka_blog, "~> 0.0.7", optional: true),
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.20", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
