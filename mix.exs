@@ -62,8 +62,8 @@ defmodule MishkaCmsMigration.MixProject do
       mishka_dep(:mishka_installer, "~> 0.1.19"),
       mishka_dep(:guarded_struct, "~> 0.1.12", override: true),
       {:igniter, "~> 0.9", only: [:dev, :test]},
-      # TODO: drop override after ash_authentication allows bcrypt_elixir ~> 4.0
-      {:bcrypt_elixir, "~> 4.0", override: true},
+      # TODO: raise to ~> 4.0 after ash_authentication allows bcrypt_elixir ~> 4.0
+      {:bcrypt_elixir, "~> 3.3"},
       mishka_dep(:mishka_cms_core, "~> 0.0.10"),
       mishka_dep(:mishka_gervaz, "~> 0.0.15"),
       mishka_dep(:mishka_slug, "~> 0.0.5"),
