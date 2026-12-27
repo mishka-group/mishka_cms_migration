@@ -14,16 +14,18 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
   form `defaults: %{source: id}`, so its Connection draws the keys that source asks for
   (`MishkaCmsMigration.Source.form_fields/1`), its secret as a masked password input, or, for a
   source that reads a file (`MishkaCmsMigration.Source.file?/1`) such as the WordPress export file,
-  its Export file upload instead. Another source's New import starts the form over for it; the same
-  source's opens it as the admin left it, answers and step kept, until a run starts or the admin
-  presses Start over. The window is Gervaz's wizard of four steps
+  its Export file upload instead. Another source's New import starts the form over for it, and asks
+  "Discard your changes?" first while the form holds answers; the same source's opens it as the admin
+  left it, answers and step kept, until a run starts or the admin presses Start over. The window is Gervaz's wizard of four steps
   (`MishkaCmsMigrationWeb.Live.Admin.Dashboard.ImportSteps`): where from, what to bring, languages,
   and a review in plain words. Its Start the dry run, which reads "Checking the source…" while it
   runs, creates the run once the source answers, or reads the file, and starts the run's dry run at
   once, which writes nothing to the site; a run the site cannot start it for, because another run
   of the site is running, stays Connected and a warning says why. The modal then closes and the run
   shows in the table. A refusal on an earlier step returns the window there and the form's error
-  flash names the step (`{:put_flash, kind, message}`).
+  flash names the step (`{:put_flash, kind, message}`). Closing the window asks nothing, since the form
+  keeps its answers; leaving the page while it holds some asks "Discard your changes?"
+  (`MishkaCmsMigrationWeb.Live.Admin.Dashboard.LeaveGuard`).
 
   Every flash says what it means (`MishkaCmsMigrationWeb.Flash`): Dry run started and Import started
   are info, Run cancelled is a success, a step the run refuses is info, and a run that is not there
@@ -65,16 +67,21 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
   use MishkaCmsCore.ExtensionLiveView
 
   alias MishkaCmsCore.Runtime.Idna
+  alias MishkaCmsCoreWeb.Live.Admin.{Ask, Windows}
   alias MishkaCmsCoreWeb.Live.Admin.Components.ActivityFeed
   alias MishkaCmsMigration.{MigrationRun, Source}
   alias MishkaCmsMigrationWeb.Flash
   alias MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.RunDetails
-  alias MishkaCmsMigrationWeb.Live.Admin.Dashboard.PasswordNotice
+  alias MishkaCmsMigrationWeb.Live.Admin.Dashboard.{LeaveGuard, PasswordNotice}
   alias MishkaGervaz.Errors
   alias MishkaGervaz.Table.Web.UrlSync
 
   @table_id "migration-runs-table"
   @form_modal "migration-run-form-modal"
+  @form_id MishkaGervaz.Resource.Info.Form.component_id(MigrationRun)
+
+  # A form that holds changes keeps them over new defaults, unless it is told to start over.
+  @start_over [record_id: nil, reset: true]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -86,8 +93,11 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
        page_title: gettext("Migration"),
        url_state: nil,
        sources: sources(socket.assigns.current_user),
-       expanded_id: nil
+       expanded_id: nil,
+       form_id: @form_id,
+       form_source: nil
      )
+     |> LeaveGuard.attach(@form_id)
      |> ActivityFeed.setup(
        resources: [MigrationRun],
        sources: [MishkaCmsMigration.Activity],
@@ -106,6 +116,16 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
   end
 
   @impl true
+  def handle_info({:new_run, source}, socket) do
+    case Windows.inline_dirty?(socket.assigns) and socket.assigns.form_source != source do
+      true ->
+        {:noreply, Ask.discard(socket, LeaveGuard.lost(), &open_form(&1, source, @start_over))}
+
+      false ->
+        {:noreply, open_form(socket, source)}
+    end
+  end
+
   def handle_info({:form_saved, :create, run}, socket),
     do: {:noreply, socket |> close_modal() |> connected(run)}
 
@@ -172,17 +192,25 @@ defmodule MishkaCmsMigrationWeb.Live.Admin.Dashboard.Home.Index do
   defp offered({:ok, %{sources: sources}}), do: sources
   defp offered({:error, _refused}), do: []
 
+  # Opened one message later, once the form has said that a change made right before the press holds.
   defp new_run({:ok, source}, socket) do
-    send_update(MishkaGervaz.Form.Web.Live,
-      id: MishkaGervaz.Resource.Info.Form.component_id(MigrationRun),
-      defaults: %{source: source.id()}
-    )
-
-    {:noreply, exec_modal_js(socket, MishkaCmsCore.CoreComponents.show_modal(@form_modal))}
+    send(self(), {:new_run, source.id()})
+    {:noreply, socket}
   end
 
   defp new_run({:error, :not_installed}, socket),
     do: {:noreply, Flash.put(socket, :error, gettext("This source is no longer installed."))}
+
+  defp open_form(socket, source, over \\ []) do
+    send_update(
+      MishkaGervaz.Form.Web.Live,
+      [id: @form_id, defaults: %{source: source}] ++ over
+    )
+
+    socket
+    |> assign(:form_source, source)
+    |> exec_modal_js(MishkaCmsCore.CoreComponents.show_modal(@form_modal))
+  end
 
   defp step(socket, id, action, label, done, kind \\ :info) do
     user = socket.assigns.current_user

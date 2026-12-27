@@ -39,6 +39,8 @@ Read first, in the `__extensions/` folder of the CMS checkout:
   id comes back with another one.
 - **A page with cells typed in and saved together** asks before leaving while something is typed
   (`templates/edit_grid/leaving.ex` there).
+- **A page whose form keeps answers in a closed window** asks on the way off the page, not when the window closes: `LeaveGuard`,
+  as `home/` does.
 - **LiveView does not patch the value of the box the cursor is in, nor right after it left.** The server cannot say what such a box
   shows. So a grid never changes a box by itself: the cell says "Now it is 13.00." with "Show it", and a save compares with what
   the box showed. A box that must say something else gets a new `id`.
