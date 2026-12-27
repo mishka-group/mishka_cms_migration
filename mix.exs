@@ -55,7 +55,7 @@ defmodule MishkaCmsMigration.MixProject do
       {:lazy_html, "~> 0.1"},
       {:ash_postgres, "~> 2.16"},
       {:ash_phoenix, "~> 2.3"},
-      {:ash, "~> 3.42"},
+      {:ash, "~> 3.43"},
       {:oban, "~> 2.24"},
       {:ash_oban, "~> 0.10"},
       {:req, "~> 0.7"},
