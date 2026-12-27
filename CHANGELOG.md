@@ -1,3 +1,7 @@
+# Changelog for MishkaCmsMigration 0.0.8
+
+- The Migration page asks "Discard your changes?" before the New import form's answers or chosen file are lost: a link of the menu, the browser's Back and Forward and another source's New import ask, and a closed tab asks in the browser's words. Another source's New import now really starts the form over, where typed answers used to stay in it under the new source. Closing the window still asks nothing, as the form keeps its answers until a run starts or Start over is pressed
+
 # Changelog for MishkaCmsMigration 0.0.7
 
 - A run's `source_host` is kept in ACE form (`MishkaCmsMigration.Resources.Changes.SourceHost`, through `MishkaCmsCore.Runtime.Idna`): `bücher.de`, ` BÜCHER.DE ` and `xn--bcher-kva.de` are one host, `bücher.de:8443` keeps its port as `xn--bcher-kva.de:8443`, and a name that is not valid (`xn--zz.com`, `ab--cd.com`) is refused with a sentence on `source_host` instead of being stored. Needs mishka_cms_core 0.0.10

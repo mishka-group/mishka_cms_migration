@@ -61,9 +61,10 @@ SPDX-License-Identifier: Apache-2.0
   <.modal id="migration-run-form-modal">
     <.live_component
       module={MishkaGervaz.Form.Web.Live}
-      id={MishkaGervaz.Resource.Info.Form.component_id(MishkaCmsMigration.MigrationRun)}
+      id={@form_id}
       resource={MishkaCmsMigration.MigrationRun}
       current_user={@current_user}
+      notify_dirty
     />
   </.modal>
 
@@ -84,4 +85,6 @@ SPDX-License-Identifier: Apache-2.0
       </:filter_actions>
     </.live_component>
   </div>
+
+  <LeaveGuard.guard question={@question} changed?={Windows.inline_dirty?(assigns)} />
 </div>

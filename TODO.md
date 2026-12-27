@@ -14,3 +14,5 @@ line and every mention of the gap in the commit that fixes it.
 - [ ] The confirm of cancelling a run does not say "This cannot be taken back." (hard rule 28).
 - [ ] The Migration page, whose form takes a source's secret, is not `use MishkaCmsCore.ExtensionLiveView, log: false`.
 - [ ] `bcrypt_elixir` stays on `~> 3.3` while `ash_authentication` asks for `~> 3.0` (the `# TODO` of `mix.exs`, hard rule 9).
+- [ ] `MishkaCmsMigrationWeb.Live.Admin.Dashboard.LeaveGuard` answers a held link itself: take the core's
+  `MishkaCmsCoreWeb.Live.Admin.Leave` once a `mishka_cms_core` with it is on Hex.

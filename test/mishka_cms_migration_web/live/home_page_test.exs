@@ -753,6 +753,103 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
       refute has_element?(view, url <> ~s|[value="http://localhost:8089"]|)
     end
 
+    @guard "#migration-leave-guard"
+    @question "#admin-question-dialog"
+
+    defp leave(view, params) do
+      view |> element(@guard) |> render_hook("leaving", params)
+      view
+    end
+
+    test "are asked about before the page is left, and Keep editing keeps them", %{
+      conn: conn,
+      site: site
+    } do
+      for user <- [migration_admin!(site), create_user_with_permissions!(["*"])] do
+        view = open!(conn, user)
+        assert has_element?(view, "#{@guard}[phx-hook=PbLeaveGuard][data-armed=false]")
+
+        new_import!(view)
+        typed!(view, %{"connection" => Map.delete(@connection, "secret")})
+        assert has_element?(view, "#{@guard}[data-armed=true]")
+
+        leave(view, %{"to" => "/admin/dashboard"})
+        assert has_element?(view, @question, "Discard your changes?")
+        assert has_element?(view, "#{@guard}[data-armed=false][data-asking=true]")
+
+        view |> element("#{@question} [phx-click=question_cancel]") |> render_click()
+        refute has_element?(view, @question)
+        url = ~s|#{@modal} input[name="form[connection][url]"]|
+        assert has_element?(view, url <> ~s|[value="http://localhost:8089"]|)
+
+        leave(view, %{"to" => "/admin/dashboard"})
+        view |> element(@question) |> render_submit()
+        assert_redirect(view, "/admin/dashboard")
+      end
+    end
+
+    test "are asked about by the browser's Back, which Discard then takes", %{
+      conn: conn,
+      site: site
+    } do
+      view = open!(conn, migration_admin!(site))
+      new_import!(view)
+      typed!(view, %{"connection" => Map.delete(@connection, "secret")})
+
+      leave(view, %{"to" => "/admin/dashboard", "step" => true, "patch" => false})
+      refute_push_event(view, "pb:leave-step", %{}, 0)
+
+      view |> element(@question) |> render_submit()
+      assert_push_event(view, "pb:leave-step", %{})
+    end
+
+    test "stay with another page of the runs, and nothing typed or started over asks nothing", %{
+      conn: conn,
+      site: site
+    } do
+      view = open!(conn, migration_admin!(site))
+      new_import!(view)
+      typed!(view, %{"connection" => Map.delete(@connection, "secret")})
+
+      leave(view, %{"to" => @page <> "?runs_status=done", "patch" => true})
+      refute has_element?(view, @question)
+      assert_patch(view, @page <> "?runs_status=done")
+
+      view |> element(~s|#{@modal} [data-role="import-start-over"]|) |> render_click()
+      settled(view)
+      assert has_element?(view, "#{@guard}[data-armed=false]")
+
+      for to <- ["//evil.com", "/\\evil.com", "https://evil.com"], do: leave(view, %{"to" => to})
+      assert has_element?(view, @guard)
+
+      leave(view, %{"to" => "/admin/dashboard"})
+      assert_redirect(view, "/admin/dashboard")
+    end
+
+    test "are asked about before another source's New import starts the form over", %{
+      conn: conn,
+      site: site
+    } do
+      register_plugin!(TokenSource, MishkaCmsMigration.Source.event())
+      view = open!(conn, migration_admin!(site))
+      new_import!(view)
+      typed!(view, %{"connection" => Map.delete(@connection, "secret")})
+
+      new_import!(view)
+      refute has_element?(view, @question)
+
+      new_import!(view, "token")
+      assert has_element?(view, @question, "Discard your changes?")
+      assert connection_inputs(view) == @wordpress_inputs
+
+      view |> element(@question) |> render_submit()
+      settled(view)
+
+      assert {"workspace", "text"} in connection_inputs(view)
+      refute has_element?(view, ~s|#{@modal} input[value="http://localhost:8089"]|)
+      assert has_element?(view, "#{@guard}[data-armed=false]")
+    end
+
     test "ask for the kinds as switches that are on, comments off, and the languages of the site with the source's kept",
          %{conn: conn, site: site} do
       view = open!(conn, migration_admin!(site))
