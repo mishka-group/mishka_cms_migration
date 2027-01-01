@@ -26,6 +26,29 @@ defmodule MishkaCmsMigration.HtmlTest do
     assert Html.readable("<p>Blue</p>") == "<p>Blue</p>"
   end
 
+  test "HTML that goes deeper and deeper is not read, in whichever way it does, and a long one is" do
+    for piece <- ["<div>", "<ul><li>", "<table><tr><td>", "<svg>", "<template>", "<x-card>"] do
+      assert {piece, ""} ==
+               {piece, piece |> String.duplicate(20_000) |> Html.readable() |> String.trim()}
+    end
+
+    for piece <- ["<p>A paragraph", "<li>One<li>Two", "<tr><td>1<td>2", "<br><img src=a><hr>"] do
+      long = String.duplicate(piece, 5_000)
+      assert Html.readable(long) == long
+    end
+  end
+
+  test "HTML of more than 5 MB, or a tag with more than 500 attributes, keeps its words" do
+    page = "<p>" <> String.duplicate("a", 4_999_997)
+    assert Html.readable(page) == page
+    assert Html.readable(page <> "a") == " " <> String.duplicate("a", 4_999_998)
+
+    tag = fn count -> "<p " <> Enum.map_join(1..count, " ", &"data-a#{&1}=1") <> ">Blue</p>" end
+    assert Html.readable(tag.(500)) == tag.(500)
+    assert Html.readable(tag.(501)) == " Blue "
+    assert tag.(501) |> Html.fragment() |> LazyHTML.to_tree() == [" Blue "]
+  end
+
   test "of content nested too deeply only the words are kept, so nothing of it runs on the site" do
     raw = @deep <> ~s|<p onclick="x()">Blue &lt;mugs&gt;</p><script>x()</script><!-- x -->|
     {:ok, item} = Item.build(%{kind: "post", source_id: "1", content: [%{html: raw}]})
