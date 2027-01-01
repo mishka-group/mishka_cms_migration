@@ -21,6 +21,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Navigation do
   location on it.
   """
 
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.Sources.WordPress.Content
 
   @objects %{"page" => "page", "post" => "post", "category" => "category", "tag" => "tag"}
@@ -92,7 +93,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Navigation do
   defp object(_attrs), do: {nil, nil}
 
   defp plain(label) when is_binary(label),
-    do: label |> LazyHTML.from_fragment() |> LazyHTML.text() |> String.trim()
+    do: label |> Html.fragment() |> LazyHTML.text() |> String.trim()
 
   defp plain(_none), do: ""
 

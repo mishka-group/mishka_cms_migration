@@ -1,6 +1,7 @@
 # Changelog for MishkaCmsMigration 0.0.8
 
 - The Migration page asks "Discard your changes?" before the New import form's answers or chosen file are lost: a link of the menu, the browser's Back and Forward and another source's New import ask, and a closed tab asks in the browser's words. Another source's New import now really starts the form over, where typed answers used to stay in it under the new source. Closing the window still asks nothing, as the form keeps its answers until a run starts or Start over is pressed
+- The nesting of a post's or a page's HTML is limited. Of HTML over the limit, which no browser would show whole either, only the words are imported (`MishkaCmsMigration.Html`)
 
 # Changelog for MishkaCmsMigration 0.0.7
 

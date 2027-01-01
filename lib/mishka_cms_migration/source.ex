@@ -739,10 +739,12 @@ defmodule MishkaCmsMigration.Source.Item do
 
   @doc """
   The item's content as one string: the `:html` of each piece, in order. A piece with no `:html`
-  adds nothing, so convert the pieces first.
+  adds nothing, so convert the pieces first. Content nested too deeply to be read is its words alone
+  (`MishkaCmsMigration.Html.readable/1`).
   """
   @spec html(t()) :: String.t()
-  def html(%__MODULE__{content: content}), do: Enum.map_join(content || [], &(&1.html || ""))
+  def html(%__MODULE__{content: content}),
+    do: (content || []) |> Enum.map_join(&(&1.html || "")) |> MishkaCmsMigration.Html.readable()
 
   @doc false
   def identifier(field, value) when is_integer(value), do: {:ok, field, Integer.to_string(value)}

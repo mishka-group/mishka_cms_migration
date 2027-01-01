@@ -143,6 +143,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
 
   alias MishkaCmsCore.Runtime.Authoring.Elements
   alias MishkaCmsCore.Runtime.Authoring.Tree.Styles
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.Sources.WordPress.{Content, ElementorKit}
 
   @widgets ~w(heading text-editor image button video icon-list image-gallery gallery spacer divider
@@ -366,7 +367,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
 
   defp fallbacks(%{"content" => %{"rendered" => html}}, [_ | _] = unsupported)
        when is_binary(html) do
-    rendered = LazyHTML.from_fragment(html)
+    rendered = Html.fragment(html)
 
     for {id, _name} <- unsupported,
         is_binary(id) and Regex.match?(@element_id, id),
@@ -1065,7 +1066,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
   defp text(text, _default) when is_binary(text) and text != "", do: text
   defp text(_none, default), do: default
 
-  defp fragment(html), do: html |> LazyHTML.from_fragment() |> LazyHTML.to_tree()
+  defp fragment(html), do: html |> Html.fragment() |> LazyHTML.to_tree()
 
   defp uncommented({:comment, _text}), do: []
   defp uncommented(node), do: node

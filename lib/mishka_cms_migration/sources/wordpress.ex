@@ -282,6 +282,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias MishkaCmsCore.Runtime.Redirects
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.Source
 
   alias MishkaCmsMigration.Sources.WordPress.{
@@ -1087,7 +1088,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   defp filled(text), do: text
 
   defp plain(html) when is_binary(html),
-    do: html |> LazyHTML.from_fragment() |> LazyHTML.text() |> String.trim()
+    do: html |> Html.fragment() |> LazyHTML.text() |> String.trim()
 
   defp plain(_none), do: ""
 
@@ -1225,7 +1226,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   defp links(html, %{conn: %{read: read, index: %{"home" => home}}}) when is_binary(home) do
     {posts, pages} =
       html
-      |> LazyHTML.from_fragment()
+      |> Html.fragment()
       |> LazyHTML.query("a[href]")
       |> LazyHTML.attribute("href")
       |> linked_entries(read, home)
@@ -1497,9 +1498,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp addresses(content) do
     tree =
-      LazyHTML.from_fragment(
-        for %{html: html} when is_binary(html) <- content, into: "", do: html
-      )
+      Html.fragment(for %{html: html} when is_binary(html) <- content, into: "", do: html)
 
     singles =
       for attribute <- @addressed,
@@ -1524,7 +1523,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   defp image_ids(html),
     do:
       html
-      |> LazyHTML.from_fragment()
+      |> Html.fragment()
       |> LazyHTML.query("img[class]")
       |> LazyHTML.attribute("class")
       |> Enum.flat_map(&String.split/1)

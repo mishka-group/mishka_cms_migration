@@ -80,6 +80,8 @@ defmodule MishkaCmsMigration.Sources.WordPress.Content do
   content allow the players' origins on the site (`MishkaCmsMigration.Targets.Helpers.Frames`).
   """
 
+  alias MishkaCmsMigration.Html
+
   @piece "mishka:piece"
 
   @grids %{"core/columns" => :columns, "core/media-text" => :columns, "core/group" => :rows}
@@ -164,7 +166,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Content do
   @spec embed(String.t()) :: LazyHTML.Tree.html_node()
   def embed(url), do: url |> player() |> embedded(url)
 
-  defp tree(raw), do: raw |> LazyHTML.from_fragment() |> LazyHTML.to_tree()
+  defp tree(raw), do: raw |> Html.fragment() |> LazyHTML.to_tree()
 
   defp marked({:piece, piece}, pieces), do: {{:comment, @piece}, [piece | pieces]}
 
