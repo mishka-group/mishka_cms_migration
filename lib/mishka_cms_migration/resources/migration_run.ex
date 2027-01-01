@@ -279,6 +279,8 @@ defmodule MishkaCmsMigration.MigrationRun do
   alias MishkaCmsCore.Runtime.{Idna, Languages}
   alias MishkaCmsCore.Runtime.Resources.Validations.TenantContext
 
+  alias MishkaCmsMigration.Html
+
   alias MishkaCmsMigration.Resources.Changes.{
     CancelJobs,
     CheckConnection,
@@ -2767,7 +2769,51 @@ defmodule MishkaCmsMigration.MigrationRun do
         kind: kind_one(kind)
       )
 
+  defp said("unread: " <> reason, nil), do: unread(reason)
+  defp said("unread: " <> reason, kind), do: unread(reason, kind_one(kind))
   defp said(reason, _kind), do: said(reason)
+
+  defp unread("depth"), do: dgettext("mishka_gervaz", "Its text is nested too deeply to be read")
+
+  defp unread("size"),
+    do:
+      dgettext("mishka_gervaz", "Its text is larger than %{size}, so it was not read",
+        size: most_read()
+      )
+
+  defp unread("attributes"),
+    do: dgettext("mishka_gervaz", "Its text has a tag with too many attributes to be read")
+
+  defp unread(_complex), do: dgettext("mishka_gervaz", "Its text is too complex to be read")
+
+  defp unread("depth", kind),
+    do:
+      dgettext("mishka_gervaz", "The text of this %{kind} is nested too deeply to be read",
+        kind: kind
+      )
+
+  defp unread("size", kind),
+    do:
+      dgettext(
+        "mishka_gervaz",
+        "The text of this %{kind} is larger than %{size}, so it was not read",
+        kind: kind,
+        size: most_read()
+      )
+
+  defp unread("attributes", kind),
+    do:
+      dgettext(
+        "mishka_gervaz",
+        "The text of this %{kind} has a tag with too many attributes to be read",
+        kind: kind
+      )
+
+  defp unread(_complex, kind),
+    do:
+      dgettext("mishka_gervaz", "The text of this %{kind} is too complex to be read", kind: kind)
+
+  defp most_read, do: "#{div(Html.most_bytes(), 1_000_000)} MB"
 
   defp said("no_target"), do: dgettext("mishka_gervaz", "Nothing imports these yet")
   defp said("unchanged"), do: dgettext("mishka_gervaz", "Unchanged")
@@ -3016,6 +3062,18 @@ defmodule MishkaCmsMigration.MigrationRun do
         "mishka_gervaz",
         "A redirect you edited no longer sends to its post, or hides the post's address"
       )
+
+  defp said("unread"), do: dgettext("mishka_gervaz", "Its text could not be read")
+
+  defp said("waits_for_repair"),
+    do:
+      dgettext(
+        "mishka_gervaz",
+        "Its text could not be read: waits until it is repaired at the source, as you decided"
+      )
+
+  defp said("unread_parts: " <> names),
+    do: dgettext("mishka_gervaz", "Left out because it could not be read: %{names}", names: names)
 
   defp said("blog_missing"), do: dgettext("mishka_gervaz", "Mishka Blog is not installed")
 

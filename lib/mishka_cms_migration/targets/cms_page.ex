@@ -156,6 +156,7 @@ defmodule MishkaCmsMigration.Targets.CmsPage do
   require Ash.Query
 
   alias MishkaCmsCore.Runtime.{Languages, Page, PageEditions, Redirects, SiteLayout}
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.Source.Item
   alias MishkaCmsMigration.Target
   alias MishkaCmsMigration.Targets.CmsMedia
@@ -411,7 +412,7 @@ defmodule MishkaCmsMigration.Targets.CmsPage do
          |> Frames.playable(context)
          |> relinked(item.attrs["pages"], context)
          |> CmsMedia.relinked(item.attrs["media"], context)
-         |> LazyHTML.from_fragment()
+         |> Html.fragment!()
          |> LazyHTML.to_html()
          |> eex_free()) <>
         "</div>"

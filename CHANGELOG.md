@@ -1,6 +1,7 @@
 # Changelog for MishkaCmsMigration 0.0.8
 
 - The Migration page asks "Discard your changes?" before the New import form's answers or chosen file are lost: a link of the menu, the browser's Back and Forward and another source's New import ask, and a closed tab asks in the browser's words. Another source's New import now really starts the form over, where typed answers used to stay in it under the new source. Closing the window still asks nothing, as the form keeps its answers until a run starts or Start over is pressed
+- The size (5 MB), the nesting and the attributes of a post's or a page's HTML are limited by the parser's own limits. A post, a page or a comment over a limit is not imported: it waits for your decision, to leave it out or to repair it at the source and read it again, and the others go on. A widget or a reusable block over a limit is left out, and the run names it (`MishkaCmsMigration.Html`)
 
 # Changelog for MishkaCmsMigration 0.0.7
 

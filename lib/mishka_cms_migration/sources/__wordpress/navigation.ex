@@ -18,9 +18,10 @@ defmodule MishkaCmsMigration.Sources.WordPress.Navigation do
   the shape a classic menu's items are given (`MishkaCmsMigration.Sources.WordPress`'s `"menu"`): a
   link's `"title"`, `"url"`, the `"kind"` and `"id"` of the page, post, category or tag it points at,
   `"new_tab"` and its own `"items"`. A block menu is never the main one, for WordPress sets no theme
-  location on it.
+  location on it. One with HTML that isn't read (`MishkaCmsMigration.Html`) has no items and says why in `:unread`.
   """
 
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.Sources.WordPress.Content
 
   @objects %{"page" => "page", "post" => "post", "category" => "category", "tag" => "tag"}
@@ -41,15 +42,20 @@ defmodule MishkaCmsMigration.Sources.WordPress.Navigation do
   def targets(items), do: items |> flat() |> Enum.map(&target/1) |> Enum.sort()
 
   defp menu(%{"id" => id} = post, home) do
-    %{
+    Map.merge(post |> get_in(["content", "raw"]) |> links(home), %{
       "id" => "navigation-#{id}",
       "name" => name(post),
       "slug" => post["slug"],
       "locations" => [],
       "main" => false,
-      "block" => true,
-      "items" => post |> get_in(["content", "raw"]) |> items(home)
-    }
+      "block" => true
+    })
+  end
+
+  defp links(raw, home) do
+    %{"items" => items(raw, home)}
+  rescue
+    error in Html.Unread -> %{"items" => [], unread: error.reason}
   end
 
   defp name(%{"title" => %{"raw" => title}}) when is_binary(title) and title != "", do: title
@@ -92,7 +98,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Navigation do
   defp object(_attrs), do: {nil, nil}
 
   defp plain(label) when is_binary(label),
-    do: label |> LazyHTML.from_fragment() |> LazyHTML.text() |> String.trim()
+    do: label |> Html.fragment!() |> LazyHTML.text() |> String.trim()
 
   defp plain(_none), do: ""
 

@@ -673,7 +673,10 @@ defmodule MishkaCmsMigration.Source.Item do
     * `:modified_at` — when the source last changed it: a `DateTime`, a `NaiveDateTime` taken as
       UTC, or an ISO 8601 string.
     * `:attrs` — everything else the target needs, as the source names it. Its keys are never
-      turned into atoms.
+      turned into atoms. Two of them mean the same for every source: `"unread"`, why the source could
+      not read the item's own text (a `t:MishkaCmsMigration.Html.reason/0` as a string), so the item
+      waits for an admin's decision, and `"unread_parts"`, the names of the parts of its content the
+      source left out because it could not read them, which the report names.
     * `:extra` — every field of the row the CMS has no home for (a WordPress post's custom fields,
       ACF fields, another plugin's meta), as key and value. It is kept on the item's
       `MishkaCmsMigration.MigrationItem` (its `extra`), and a target whose resource has an `extra`
@@ -742,7 +745,8 @@ defmodule MishkaCmsMigration.Source.Item do
   adds nothing, so convert the pieces first.
   """
   @spec html(t()) :: String.t()
-  def html(%__MODULE__{content: content}), do: Enum.map_join(content || [], &(&1.html || ""))
+  def html(%__MODULE__{content: content}),
+    do: Enum.map_join(content || [], &(&1.html || ""))
 
   @doc false
   def identifier(field, value) when is_integer(value), do: {:ok, field, Integer.to_string(value)}

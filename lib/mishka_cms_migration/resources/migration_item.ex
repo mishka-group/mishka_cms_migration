@@ -191,6 +191,7 @@ defmodule MishkaCmsMigration.MigrationItem do
     "redirect_edited" => ["import", "keep"],
     "same_file" => ["keep", "import"],
     "blog_missing" => ["keep", "leave_out"],
+    "unread" => ["keep", "leave_out"],
     "player_not_allowed" => ["keep", "import"],
     "draft_pages" => ["keep", "import"],
     "language_urls" => ["keep", "import"],
@@ -2263,6 +2264,11 @@ defmodule MishkaCmsMigration.MigrationItem do
 
   defp choice_word("blog_missing", "keep"), do: dgettext("mishka_gervaz", "Wait for the Blog")
   defp choice_word("blog_missing", "leave_out"), do: dgettext("mishka_gervaz", "Leave out")
+
+  defp choice_word("unread", "keep"),
+    do: dgettext("mishka_gervaz", "Wait, to repair it at the source and read it again")
+
+  defp choice_word("unread", "leave_out"), do: dgettext("mishka_gervaz", "Leave it out")
 
   defp choice_word("player_not_allowed", "keep"),
     do: dgettext("mishka_gervaz", "Wait for an admin")

@@ -27,7 +27,8 @@ defmodule MishkaCmsMigration.Report do
   `reason` says why an item was skipped or failed, and, for an item created or updated, what was
   written otherwise than the source has it (`MishkaCmsMigration.Workers.Helpers.Writer`), `nil` when
   nothing was: its target's note (`MishkaCmsMigration.Target`'s `note/1`, such as
-  `"draft_from_pending"`), then the pieces of its content no plugin converted, kept as escaped text
+  `"draft_from_pending"`), then the parts of its content left out because they weren't read
+  (`"unread_parts: "` and their names), then the pieces no plugin converted, kept as escaped text
   (`"unconverted: "` and their names), joined by `"; "`. For a skipped or failed item:
 
     * `"left_out_by_admin"` — an admin left the item out on the Items page; a CMS record an
@@ -43,6 +44,8 @@ defmodule MishkaCmsMigration.Report do
       archived (`"archived_in_cms"`, below).
     * `"no_target"` — no target is registered for the item's kind (`MishkaCmsMigration.Target`).
     * `"waits_for_blog"` — the Blog is not installed, and an admin decided the item waits for it.
+    * `"waits_for_repair"` — the item's text could not be read, and an admin decided it waits until it
+      is repaired at the source.
     * `"waits_for_admin"` — the admin who ran the import may not allow the item's video player on
       the site, and an admin decided it waits for one who may.
     * `"waits_for_language_urls"` — the links would not match the site's language addresses, and an
@@ -91,6 +94,9 @@ defmodule MishkaCmsMigration.Report do
       (`MishkaCmsMigration.Targets.PostRedirect`);
     * `"blog_missing"` — the item is of a kind the Blog writes, and the Blog is not installed
       (`MishkaCmsMigration.Application.blog_kinds/0`);
+    * `"unread: <reason>"` — the item's HTML isn't read, `<reason>` being `size`, `depth`, `attributes`
+      or `complex` (`MishkaCmsMigration.Html`), so nothing of it is written
+      (`MishkaCmsMigration.Workers.Helpers.Decision`): the conflict is the part before `": "`;
     * `"player_not_allowed"` — the item's content frames a YouTube or Vimeo player the site does
       not allow, and the admin who ran it may not allow it
       (`MishkaCmsMigration.Targets.Helpers.Frames`);

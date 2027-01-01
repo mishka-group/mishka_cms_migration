@@ -28,8 +28,9 @@ defmodule MishkaCmsMigration.Workers.Helpers.Writer do
   so.
 
   An item written otherwise than the source has it has its entry and its record say so: its
-  target's note (`MishkaCmsMigration.Target`'s `note/2`), then the pieces of its content no plugin
-  converted, kept as escaped text, joined by `"; "`, as in
+  target's note (`MishkaCmsMigration.Target`'s `note/2`), then the parts of its content that are left
+  out because they weren't read (`"unread_parts: heading"`, the source's `"unread_parts"`), then the
+  pieces no plugin converted, kept as escaped text, joined by `"; "`, as in
   `"draft_from_pending; unconverted: acme/callout, gallery"`. A dry run asks no plugin, so it names
   every piece the source left to convert.
 
@@ -477,7 +478,18 @@ defmodule MishkaCmsMigration.Workers.Helpers.Writer do
     do: for(%{html: nil, name: name} <- content || [], do: name)
 
   defp note(target, item, context, unconverted, outcome),
-    do: noted([restored_note(outcome), target.note(item, context), unconverted(unconverted)])
+    do:
+      noted([
+        restored_note(outcome),
+        target.note(item, context),
+        unread_parts(item),
+        unconverted(unconverted)
+      ])
+
+  defp unread_parts(%Item{attrs: %{"unread_parts" => [_ | _] = names}}),
+    do: "unread_parts: " <> Enum.join(names, ", ")
+
+  defp unread_parts(_item), do: nil
 
   defp restored_note(:restored), do: @restored
   defp restored_note(_outcome), do: nil

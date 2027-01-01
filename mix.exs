@@ -52,7 +52,7 @@ defmodule MishkaCmsMigration.MixProject do
     [
       {:decimal, "~> 3.2"},
       {:sourceror, "~> 1.13"},
-      {:lazy_html, "~> 0.1"},
+      {:lazy_html, "~> 0.1.17"},
       {:ash_postgres, "~> 2.16"},
       {:ash_phoenix, "~> 2.3"},
       {:ash, "~> 3.43"},
@@ -64,8 +64,8 @@ defmodule MishkaCmsMigration.MixProject do
       {:igniter, "~> 0.9", only: [:dev, :test]},
       # TODO: raise to ~> 4.0 after ash_authentication allows bcrypt_elixir ~> 4.0
       {:bcrypt_elixir, "~> 3.3"},
-      mishka_dep(:mishka_cms_core, "~> 0.0.11-alpha.3"),
-      mishka_dep(:mishka_gervaz, "~> 0.0.17"),
+      mishka_dep(:mishka_cms_core, "~> 0.0.11-alpha.5"),
+      mishka_dep(:mishka_gervaz, "~> 0.0.18-alpha.1"),
       mishka_dep(:mishka_slug, "~> 0.0.5"),
       # A site may run without the Blog; its categories and tags are imported only where it is.
       mishka_dep(:mishka_blog, "~> 0.0.7", optional: true),

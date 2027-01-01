@@ -100,6 +100,8 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   (`nil` at the top, where WordPress says `0`); keys are WordPress's own and are never atomized.
   WordPress keeps a slug written in another script percent-encoded (`%d9%88%d8%b1…` for
   `وردپرس`), so the item's `slug` is decoded; one that does not decode to text is kept as it is.
+  A row with any other text that isn't read, such as its content, is an item with only its id, title,
+  parent and slug, and why in its `"unread"`.
   WordPress saves a term's, a user's and a commenter's name as HTML, with `&`, `<` and `>` escaped
   (`Tom &amp; Jerry`), so each such name is read once as text (`Tom & Jerry`): the `name` of a
   category, a tag, a menu and a user, a user's `first_name`, `last_name` and `nickname`, and a
@@ -115,7 +117,9 @@ defmodule MishkaCmsMigration.Sources.WordPress do
       (`MishkaCmsMigration.Sources.WordPress.Elementor`), and its links and files below are read
       from that content; the widgets in it the CMS has no equivalent for are named in its
       `"unsupported_widgets"`, and those of them Elementor drew nothing for in its
-      `"no_fallback_widgets"`, which only such an entry has. `attrs` keeps `slug`, `status`, `link`,
+      `"no_fallback_widgets"`, which only such an entry has. A widget or a reusable block whose own
+      HTML isn't read (`MishkaCmsMigration.Html`) is left out and named in its `"unread_parts"`.
+      `attrs` keeps `slug`, `status`, `link`,
       `author`, `featured_media`, `date_gmt`, `template`, `excerpt` (its raw text), and `parent` and
       `menu_order` for a page, `categories`, `tags`, `sticky` and `format` for a post. Its `links`
       are the links of its content to a post
@@ -282,6 +286,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   use Gettext, backend: MishkaCmsCore.Gettext
 
   alias MishkaCmsCore.Runtime.Redirects
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.Source
 
   alias MishkaCmsMigration.Sources.WordPress.{
@@ -604,8 +609,8 @@ defmodule MishkaCmsMigration.Sources.WordPress do
       {:ok,
        for(
          {id, field, label} <- @settings,
-         value = setting(id, index[field]),
-         do: %{"id" => id, "label" => label, "value" => value}
+         row = setting(id, index[field]),
+         do: Map.merge(row, %{"id" => id, "label" => label})
        ), nil}
 
   def list(%{elementor: globals}, "stylesheet", _cursor) when map_size(globals) > 0,
@@ -841,7 +846,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
     twins =
       classic
       |> Enum.sort_by(& &1["id"])
-      |> Enum.reduce(%{}, &Map.put_new(&2, classic_targets(&1["items"]), unescaped(&1["name"])))
+      |> Enum.reduce(%{}, &Map.put_new(&2, classic_targets(&1["items"]), text(&1["name"])))
 
     for menu <- Navigation.call(navigation, home),
         do: Map.put(menu, "same_as", twins[Navigation.targets(menu["items"])])
@@ -855,16 +860,24 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   defp target({kind, id}, _item), do: {:object, kind, id}
 
   @impl MishkaCmsMigration.Source
-  def normalize(
-        %{"id" => id, "title" => %{"raw" => title}, "content" => %{"raw" => html}} = row,
-        kind,
-        context
-      )
-      when kind in @entries do
+  def normalize(row, kind, context) do
+    item(row, kind, context)
+  rescue
+    error in Html.Unread -> {:ok, unread(row, error.reason)}
+  end
+
+  defp item(%{unread: reason} = row, _kind, _context), do: {:ok, unread(row, reason)}
+
+  defp item(
+         %{"id" => id, "title" => %{"raw" => title}, "content" => %{"raw" => html}} = row,
+         kind,
+         context
+       )
+       when kind in @entries do
     fetch = fetch(context)
 
     {content, html, laid_out} =
-      row |> Elementor.call(kind, fetch, elementor(context)) |> body(html, fetch)
+      row |> Elementor.call(kind, fetch, elementor(context)) |> body(html, fetch) |> parts_read()
 
     {media, seo} = media(html, content, seo(row, context), context)
 
@@ -887,12 +900,12 @@ defmodule MishkaCmsMigration.Sources.WordPress do
      }}
   end
 
-  def normalize(
-        %{"id" => id, "title" => %{"raw" => title}, "source_url" => url} = row,
-        "media",
-        _context
-      )
-      when is_binary(url) do
+  defp item(
+         %{"id" => id, "title" => %{"raw" => title}, "source_url" => url} = row,
+         "media",
+         _context
+       )
+       when is_binary(url) do
     {:ok,
      %{
        source_id: id,
@@ -905,15 +918,15 @@ defmodule MishkaCmsMigration.Sources.WordPress do
          |> Map.merge(%{
            "filename" => url |> URI.parse() |> file_name(),
            "filesize" => filesize(row),
-           "caption" => raw(row["caption"]),
-           "description" => raw(row["description"])
+           "caption" => row["caption"] |> raw() |> readable(),
+           "description" => row["description"] |> raw() |> readable()
          }),
        extra: Map.drop(row, @media_read)
      }}
   end
 
-  def normalize(%{"id" => id, "content" => %{"raw" => raw}} = row, "comment", _context)
-      when is_binary(raw) do
+  defp item(%{"id" => id, "content" => %{"raw" => raw}} = row, "comment", _context)
+       when is_binary(raw) do
     {:ok,
      %{
        source_id: id,
@@ -929,7 +942,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
      }}
   end
 
-  def normalize(%{"id" => id, "to" => %{} = to} = row, "post_redirect", _context),
+  defp item(%{"id" => id, "to" => %{} = to} = row, "post_redirect", _context),
     do:
       {:ok,
        %{
@@ -939,8 +952,8 @@ defmodule MishkaCmsMigration.Sources.WordPress do
          attrs: %{"from" => row["from"], "query" => row["query"], "to" => spoken(to)}
        }}
 
-  def normalize(%{"id" => id, "name" => name} = row, kind, context)
-      when is_map_key(@named, kind) do
+  defp item(%{"id" => id, "name" => name} = row, kind, context)
+       when is_map_key(@named, kind) do
     attrs = Map.fetch!(@named, kind)
 
     {:ok,
@@ -958,18 +971,18 @@ defmodule MishkaCmsMigration.Sources.WordPress do
      }}
   end
 
-  def normalize(%{"id" => id, "label" => label, "value" => value}, "setting", _context),
+  defp item(%{"id" => id, "label" => label, "value" => value}, "setting", _context),
     do: {:ok, %{source_id: id, title: label, attrs: %{"value" => value}}}
 
-  def normalize(%{"id" => @kit} = globals, "stylesheet", context),
+  defp item(%{"id" => @kit} = globals, "stylesheet", context),
     do: globals |> ElementorKit.stylesheet(context[:source_host]) |> stylesheet()
 
-  def normalize(
-        %{"id" => id, "name" => name, "block" => true, "items" => items} = row,
-        "menu",
-        _c
-      )
-      when is_list(items) do
+  defp item(
+         %{"id" => id, "name" => name, "block" => true, "items" => items} = row,
+         "menu",
+         _c
+       )
+       when is_list(items) do
     {:ok,
      %{
        source_id: id,
@@ -983,8 +996,8 @@ defmodule MishkaCmsMigration.Sources.WordPress do
      }}
   end
 
-  def normalize(%{"id" => id, "name" => name, "items" => items} = row, "menu", context)
-      when is_list(items) do
+  defp item(%{"id" => id, "name" => name, "items" => items} = row, "menu", context)
+       when is_list(items) do
     main? = row["main"] == true
 
     {:ok,
@@ -1004,8 +1017,23 @@ defmodule MishkaCmsMigration.Sources.WordPress do
      }}
   end
 
-  def normalize(_row, kind, _context) when kind in @kinds, do: {:error, :unreadable}
-  def normalize(_row, kind, _context), do: {:error, {:unknown_kind, kind}}
+  defp item(_row, kind, _context) when kind in @kinds, do: {:error, :unreadable}
+  defp item(_row, kind, _context), do: {:error, {:unknown_kind, kind}}
+
+  # What is said of a row with a text the parser does not read: nothing of that text.
+  defp unread(row, reason),
+    do: %{
+      source_id: row["id"],
+      title: unread_title(row),
+      parent: parent(row),
+      modified_at: row["modified_gmt"],
+      attrs: row |> Map.take(["slug"]) |> decoded_slug() |> Map.put("unread", to_string(reason))
+    }
+
+  defp unread_title(%{"title" => %{"raw" => title}}), do: title
+  defp unread_title(%{"label" => label}), do: label
+  defp unread_title(%{"name" => name}), do: text(name)
+  defp unread_title(row), do: text(row["author_name"])
 
   defp edition(%{"lang" => lang} = row) when is_binary(lang) and lang != "",
     do: lang |> code() |> edition(row["translations"], &{code(elem(&1, 0)), elem(&1, 1)})
@@ -1078,18 +1106,40 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp locale_code(_locale), do: nil
 
-  defp setting(id, value) when id in @texts and is_binary(value), do: value |> plain() |> filled()
+  defp setting(id, value) when id in @texts and is_binary(value) do
+    value |> plain() |> filled() |> valued()
+  rescue
+    error in Html.Unread -> %{unread: error.reason}
+  end
 
-  defp setting(_file, id) when is_integer(id) and id > 0, do: id
+  defp setting(_file, id) when is_integer(id) and id > 0, do: valued(id)
   defp setting(_id, _none), do: nil
+
+  defp valued(nil), do: nil
+  defp valued(value), do: %{"value" => value}
 
   defp filled(""), do: nil
   defp filled(text), do: text
 
   defp plain(html) when is_binary(html),
-    do: html |> LazyHTML.from_fragment() |> LazyHTML.text() |> String.trim()
+    do: html |> Html.fragment!() |> LazyHTML.text() |> String.trim()
 
   defp plain(_none), do: ""
+
+  # A name as `unescaped/1` reads it, or `nil` for one that is not read.
+  defp text(name) do
+    unescaped(name)
+  rescue
+    Html.Unread -> nil
+  end
+
+  # `html` itself, once it is known that it can be read.
+  defp readable(nil), do: nil
+
+  defp readable(html) do
+    Html.fragment!(html)
+    html
+  end
 
   defp unescaped(text) when is_binary(text), do: plain(text)
   defp unescaped(none), do: none
@@ -1202,6 +1252,14 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp body(:none, raw, fetch), do: {Content.call(raw, fetch), raw, %{}}
 
+  defp parts_read({pieces, html, laid_out}) do
+    {unread, content} = Enum.split_with(pieces, &is_map_key(&1, :unread))
+    {content, html, unread |> Enum.map(& &1.unread) |> Enum.uniq() |> unread_parts(laid_out)}
+  end
+
+  defp unread_parts([], laid_out), do: laid_out
+  defp unread_parts(names, laid_out), do: Map.put(laid_out, "unread_parts", names)
+
   defp unsupported_widgets([], _no_fallback), do: %{}
   defp unsupported_widgets(names, []), do: %{"unsupported_widgets" => names}
 
@@ -1225,7 +1283,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   defp links(html, %{conn: %{read: read, index: %{"home" => home}}}) when is_binary(home) do
     {posts, pages} =
       html
-      |> LazyHTML.from_fragment()
+      |> Html.fragment!()
       |> LazyHTML.query("a[href]")
       |> LazyHTML.attribute("href")
       |> linked_entries(read, home)
@@ -1497,9 +1555,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
 
   defp addresses(content) do
     tree =
-      LazyHTML.from_fragment(
-        for %{html: html} when is_binary(html) <- content, into: "", do: html
-      )
+      Html.fragment!(for %{html: html} when is_binary(html) <- content, into: "", do: html)
 
     singles =
       for attribute <- @addressed,
@@ -1524,7 +1580,7 @@ defmodule MishkaCmsMigration.Sources.WordPress do
   defp image_ids(html),
     do:
       html
-      |> LazyHTML.from_fragment()
+      |> Html.fragment!()
       |> LazyHTML.query("img[class]")
       |> LazyHTML.attribute("class")
       |> Enum.flat_map(&String.split/1)

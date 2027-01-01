@@ -128,7 +128,7 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
 
   alias MishkaCmsCore.Runtime.{FileSignature, Media, MediaCategory, Redirect, Redirects}
   alias MishkaCmsCore.Runtime.Resources.Changes.InternalName
-  alias MishkaCmsMigration.{Source, Target}
+  alias MishkaCmsMigration.{Html, Source, Target}
   alias MishkaCmsMigration.Source.Item
   alias MishkaCmsMigration.Targets.Helpers.{Read, Written}
   alias MishkaGervaz.Resource.Info
@@ -214,7 +214,7 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
     ids =
       item
       |> Item.html()
-      |> LazyHTML.from_fragment()
+      |> Html.fragment!()
       |> LazyHTML.query("[srcset]")
       |> LazyHTML.attribute("srcset")
       |> Enum.flat_map(&Source.srcset/1)
@@ -264,7 +264,7 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
   def moved(html, moved),
     do:
       html
-      |> LazyHTML.from_fragment()
+      |> Html.fragment!()
       |> LazyHTML.to_tree()
       |> LazyHTML.Tree.postwalk(&moved_node(&1, moved))
       |> LazyHTML.Tree.to_html()
@@ -532,7 +532,7 @@ defmodule MishkaCmsMigration.Targets.CmsMedia do
         &said/1
       )
 
-  defp text(html) when is_binary(html), do: html |> LazyHTML.from_fragment() |> LazyHTML.text()
+  defp text(html) when is_binary(html), do: html |> Html.fragment!() |> LazyHTML.text()
   defp text(_none), do: nil
 
   defp said(text) when is_binary(text), do: text |> String.trim() |> kept_text()

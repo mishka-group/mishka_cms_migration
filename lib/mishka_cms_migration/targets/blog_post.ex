@@ -166,6 +166,7 @@ if Code.ensure_loaded?(MishkaBlog.BlogPost) do
 
     alias MishkaBlog.Resources.Validations.FreeAddress
     alias MishkaCmsCore.Runtime.Languages
+    alias MishkaCmsMigration.Html
     alias MishkaCmsMigration.Source.Item
     alias MishkaCmsMigration.Target
     alias MishkaCmsMigration.Targets.{CmsMedia, CmsPage}
@@ -397,7 +398,7 @@ if Code.ensure_loaded?(MishkaBlog.BlogPost) do
     defp relinked_to(links, html, to),
       do:
         html
-        |> LazyHTML.from_fragment()
+        |> Html.fragment!()
         |> LazyHTML.to_tree()
         |> LazyHTML.Tree.postwalk(&relink(&1, links, to))
         |> LazyHTML.Tree.to_html()

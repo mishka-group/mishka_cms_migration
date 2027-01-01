@@ -74,6 +74,13 @@ defmodule MishkaCmsMigration.Workers.Helpers.Decision do
   on every later run, and what points at it is written without it. A record an admin mapped the
   item to that is gone is `"mapped_missing"` instead, above: the import never wrote it.
 
+  ## A text that isn't read
+
+  An item to write whose HTML is over a limit of `MishkaCmsMigration.Html`, or whose source says so (its `"unread"`), is not
+  written: nothing of it reaches the site. It waits for the admin's decision, `{:undecided, "unread: <reason>"}`, in a dry run
+  and in an import. Wait (`"keep"`) is `{:skipped, "waits_for_repair"}` on every run that still can't read it, and the run
+  after it is repaired at the source plans it as any other. Leave it out (`"leave_out"`) leaves the item out.
+
   `decisions` are the admin's answers to the conflicts the item met
   (`MishkaCmsMigration.MigrationItem`'s `decisions`), which the target is handed with the item
   (`MishkaCmsMigration.Target.decision/3`); `existing/2` is handed those of the page's items it is
@@ -114,6 +121,7 @@ defmodule MishkaCmsMigration.Workers.Helpers.Decision do
 
   require Ash.Query
 
+  alias MishkaCmsMigration.Html
   alias MishkaCmsMigration.MigrationRun
   alias MishkaCmsMigration.Source.Item
   alias MishkaCmsMigration.Target
@@ -123,6 +131,7 @@ defmodule MishkaCmsMigration.Workers.Helpers.Decision do
   @blog_kinds MishkaCmsMigration.Application.blog_kinds()
   @archived "archived_in_cms"
   @deleted "deleted_in_cms"
+  @unread "unread"
 
   @typedoc "An admin's answers to the conflicts an item met, by conflict."
   @type decisions :: %{String.t() => String.t()}
@@ -172,7 +181,9 @@ defmodule MishkaCmsMigration.Workers.Helpers.Decision do
     records = known |> Map.values() |> Enum.flat_map(&record_refs(&1, target)) |> current(state)
 
     items
-    |> Map.new(&{&1.source_id, planned(state, target, &1, Map.get(known, &1.source_id), records)})
+    |> Map.new(fn %{source_id: id} = item ->
+      {id, state |> planned(target, item, known[id], records) |> read(item, known[id])}
+    end)
     |> existing(target, items, state)
     |> outdated(target, items, {known, records}, state)
   end
@@ -197,6 +208,32 @@ defmodule MishkaCmsMigration.Workers.Helpers.Decision do
       Map.update!(plans, id, &connected(target, found, &1))
     end)
   end
+
+  # An item is written only when its text was read: what a source could not read says so in its
+  # `"unread"`, and the rest is read here, once, before a target or a plugin meets it.
+  defp read(plan, item, known) when elem(plan, 0) in [:created, :updated],
+    do: item |> unread() |> unread_plan(plan, known)
+
+  defp read({:restored, _target, _record, _decided, :written} = plan, item, known),
+    do: item |> unread() |> unread_plan(plan, known)
+
+  defp read(plan, _item, _known), do: plan
+
+  defp unread(%Item{attrs: %{"unread" => reason}}), do: reason
+
+  defp unread(item) do
+    case item |> Item.html() |> Html.fragment() do
+      {:ok, _fragment} -> nil
+      {:error, reason} -> reason
+    end
+  end
+
+  defp unread_plan(nil, plan, _known), do: plan
+
+  defp unread_plan(_reason, _plan, %{decisions: %{@unread => "keep"}}),
+    do: {:skipped, "waits_for_repair"}
+
+  defp unread_plan(reason, _plan, _known), do: {:undecided, "#{@unread}: #{reason}"}
 
   # The items the source did not change, and those an admin changed in the CMS, each with its
   # record and whether an admin changed it, handed to the target's `outdated/2` in one call: what
