@@ -366,9 +366,14 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
   defp media(ids, fetch), do: fetch.("/wp/v2/media", Enum.uniq(ids))
 
   defp fallbacks(%{"content" => %{"rendered" => html}}, [_ | _] = unsupported)
-       when is_binary(html) do
-    rendered = Html.fragment(html)
+       when is_binary(html),
+       do: html |> Html.fragment() |> fallbacks_in(unsupported)
 
+  defp fallbacks(_row, _unsupported), do: %{}
+
+  defp fallbacks_in({:error, _reason}, _unsupported), do: %{}
+
+  defp fallbacks_in({:ok, rendered}, unsupported) do
     for {id, _name} <- unsupported,
         is_binary(id) and Regex.match?(@element_id, id),
         drawn = rendered |> LazyHTML.query(~s([data-id="#{id}"])) |> fallback(),
@@ -376,8 +381,6 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
         into: %{},
         do: {id, drawn}
   end
-
-  defp fallbacks(_row, _unsupported), do: %{}
 
   defp fallback(drawn),
     do: drawn |> LazyHTML.child_nodes() |> LazyHTML.to_tree() |> LazyHTML.Tree.postwalk(&kept/1)
@@ -424,12 +427,14 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
          |> placed(container, ctx)
 
   defp element(%{"elType" => "widget", "widgetType" => type} = widget, ctx)
-       when type in @widgets,
-       do:
-         type
-         |> widget(settings(widget), ctx)
-         |> styled(type, ctx)
-         |> spaced(settings(widget), ctx)
+       when type in @widgets do
+    type
+    |> widget(settings(widget), ctx)
+    |> styled(type, ctx)
+    |> spaced(settings(widget), ctx)
+  rescue
+    Html.Unread -> [Content.unread(type)]
+  end
 
   defp element(%{"elType" => _type} = element, ctx),
     do: Map.get(ctx.fallbacks, element["id"], [])
@@ -1066,7 +1071,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Elementor do
   defp text(text, _default) when is_binary(text) and text != "", do: text
   defp text(_none, default), do: default
 
-  defp fragment(html), do: html |> Html.fragment() |> LazyHTML.to_tree()
+  defp fragment(html), do: html |> Html.fragment!() |> LazyHTML.to_tree()
 
   defp uncommented({:comment, _text}), do: []
   defp uncommented(node), do: node

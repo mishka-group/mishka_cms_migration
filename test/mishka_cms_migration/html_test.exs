@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule MishkaCmsMigration.HtmlTest do
-  @moduledoc "The one way to read HTML (`MishkaCmsMigration.Html`), and what an import keeps of HTML that is not read."
+  @moduledoc "The one way to read HTML (`MishkaCmsMigration.Html`)."
   use ExUnit.Case, async: true
 
   alias MishkaCmsMigration.Html
-  alias MishkaCmsMigration.Source.Item
   alias MishkaCmsMigration.Sources.WordPress.Content
 
   doctest Html
@@ -23,41 +22,38 @@ defmodule MishkaCmsMigration.HtmlTest do
           do: Path.basename(path)
 
     assert readers == ["elementor.ex"]
-    assert Html.readable("<p>Blue</p>") == "<p>Blue</p>"
+    assert {:ok, %LazyHTML{}} = Html.fragment("<p>Blue</p>")
   end
 
   test "HTML that goes deeper and deeper is not read, in whichever way it does, and a long one is" do
     for piece <- ["<div>", "<ul><li>", "<table><tr><td>", "<svg>", "<template>", "<x-card>"] do
-      assert {piece, ""} ==
-               {piece, piece |> String.duplicate(20_000) |> Html.readable() |> String.trim()}
+      assert {piece, {:error, :depth}} ==
+               {piece, piece |> String.duplicate(20_000) |> Html.fragment()}
     end
 
-    for piece <- ["<p>A paragraph", "<li>One<li>Two", "<tr><td>1<td>2", "<br><img src=a><hr>"] do
-      long = String.duplicate(piece, 5_000)
-      assert Html.readable(long) == long
-    end
+    for piece <- ["<p>A paragraph", "<li>One<li>Two", "<tr><td>1<td>2", "<br><img src=a><hr>"],
+        do: assert({:ok, %LazyHTML{}} = piece |> String.duplicate(5_000) |> Html.fragment())
   end
 
-  test "HTML of more than 5 MB, or a tag with more than 500 attributes, keeps its words" do
+  test "HTML of more than 5 MB, or a tag with more than 500 attributes, is not read" do
     page = "<p>" <> String.duplicate("a", 4_999_997)
-    assert Html.readable(page) == page
-    assert Html.readable(page <> "a") == " " <> String.duplicate("a", 4_999_998)
+    assert {:ok, %LazyHTML{}} = Html.fragment(page)
+    assert Html.fragment(page <> "a") == {:error, :size}
 
     tag = fn count -> "<p " <> Enum.map_join(1..count, " ", &"data-a#{&1}=1") <> ">Blue</p>" end
-    assert Html.readable(tag.(500)) == tag.(500)
-    assert Html.readable(tag.(501)) == " Blue "
-    assert tag.(501) |> Html.fragment() |> LazyHTML.to_tree() == [" Blue "]
+    assert {:ok, %LazyHTML{}} = Html.fragment(tag.(500))
+    assert Html.fragment(tag.(501)) == {:error, :attributes}
   end
 
-  test "of content nested too deeply only the words are kept, so nothing of it runs on the site" do
-    raw = @deep <> ~s|<p onclick="x()">Blue &lt;mugs&gt;</p><script>x()</script><!-- x -->|
-    {:ok, item} = Item.build(%{kind: "post", source_id: "1", content: [%{html: raw}]})
+  test "a reusable block that is not read is left out of its post by name, and the rest is kept" do
+    raw = ~s|<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph --><!-- wp:block {"ref":5} /-->|
 
-    for kept <- [
-          Item.html(item),
-          raw |> Content.call(fn _route, _ids -> %{} end) |> Enum.map_join(& &1.html)
+    for {row, name} <- [
+          {%{"title" => %{"raw" => "Offer"}, "content" => %{"raw" => @deep <> "Blue"}}, "Offer"},
+          {%{"content" => %{"raw" => @deep}}, "core/block"}
         ] do
-      assert String.replace(kept, ~r/<\/?p>|\s/, "") == "Blue&lt;mugs&gt;"
+      assert [%{html: "<p>Before</p>"}, %{unread: ^name}] =
+               Content.call(raw, fn _route, _ids -> %{5 => row} end)
     end
   end
 end

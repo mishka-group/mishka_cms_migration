@@ -33,7 +33,7 @@ defmodule MishkaCmsMigration.Test.Plugins.FakeSource do
   use MishkaCmsMigration.Source, id: "fake", label: "Fake"
 
   @page_size 2
-  @attrs ["from", "to", "path", "gate", "explode", "slug", "description", "seo"]
+  @attrs ["from", "to", "path", "gate", "explode", "slug", "description", "seo", "unread_parts"]
   @known ["id", "title", "parent", "modified", "content", "unreadable" | @attrs]
 
   @impl MishkaCmsMigration.Source

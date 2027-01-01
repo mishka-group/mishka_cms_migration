@@ -118,7 +118,7 @@ defmodule MishkaCmsMigration.Sources.WordPress.Content do
 
   @doc """
   The pieces `raw` is made of, reading the reusable blocks and the gallery images it names with
-  `fetch`.
+  `fetch`. Raises `MishkaCmsMigration.Html.Unread` when `raw` isn't read.
   """
   @spec call(String.t(), fetch()) :: [map()]
   def call(raw, fetch) when is_binary(raw), do: raw |> nodes(fetch) |> pieces()
@@ -160,13 +160,20 @@ defmodule MishkaCmsMigration.Sources.WordPress.Content do
   end
 
   @doc """
+  The node in place of `name`, a part of the content that is left out because its own HTML isn't read
+  (`MishkaCmsMigration.Html`), such as a reusable block. `pieces/1` answers it as `%{unread: name}`.
+  """
+  @spec unread(String.t()) :: content_node()
+  def unread(name), do: {:piece, %{unread: name}}
+
+  @doc """
   A `<figure>` with the player of the YouTube or Vimeo video at `url` (see "Players"), or with a
   link to any other address.
   """
   @spec embed(String.t()) :: LazyHTML.Tree.html_node()
   def embed(url), do: url |> player() |> embedded(url)
 
-  defp tree(raw), do: raw |> Html.fragment() |> LazyHTML.to_tree()
+  defp tree(raw), do: raw |> Html.fragment!() |> LazyHTML.to_tree()
 
   defp marked({:piece, piece}, pieces), do: {{:comment, @piece}, [piece | pieces]}
 
@@ -291,9 +298,12 @@ defmodule MishkaCmsMigration.Sources.WordPress.Content do
   defp block({:block, "core/" <> _name, _attrs, inner, _raw}, ctx), do: inner(inner, ctx)
   defp block({:block, name, attrs, _inner, raw}, _ctx), do: [piece(name, attrs, raw)]
 
-  defp reusable(%{"content" => %{"raw" => content}}, _attrs, _raw, ctx)
-       when is_binary(content),
-       do: content |> tree() |> top(%{ctx | reusable?: false})
+  defp reusable(%{"content" => %{"raw" => content}} = block, _attrs, _raw, ctx)
+       when is_binary(content) do
+    content |> tree() |> top(%{ctx | reusable?: false})
+  rescue
+    Html.Unread -> [block |> get_in(["title", "raw"]) |> Kernel.||("core/block") |> unread()]
+  end
 
   defp reusable(_unanswered, attrs, raw, _ctx), do: [piece("core/block", attrs, raw)]
 

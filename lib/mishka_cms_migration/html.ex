@@ -5,7 +5,8 @@
 defmodule MishkaCmsMigration.Html do
   @moduledoc """
   The one way to read HTML here. An import's HTML comes from another site, so its size, its nesting and its attributes are
-  limited, by the parser's own limits (`LazyHTML.from_fragment/2`). Of HTML over a limit only the words are kept.
+  limited, by the parser's own limits (`LazyHTML.from_fragment/2`). HTML over a limit isn't read: the item it belongs to waits
+  for an admin's decision (`MishkaCmsMigration.Workers.Helpers.Decision`, `"unread"`).
 
       config :mishka_cms_migration, MishkaCmsMigration.Html, most_bytes: 10_000_000
 
@@ -15,6 +16,14 @@ defmodule MishkaCmsMigration.Html do
     * `memory` - how many bytes its tree takes for each byte of it, 80, and never more than 256 MB;
     * `timeout` - how many milliseconds its reading takes, 1000.
   """
+
+  defmodule Unread do
+    @moduledoc "HTML that `MishkaCmsMigration.Html.fragment!/1` did not read, and why (`reason`)."
+    defexception [:reason]
+
+    @impl true
+    def message(%{reason: reason}), do: "unread: #{reason}"
+  end
 
   @limits [
     most_bytes: 5_000_000,
@@ -28,49 +37,47 @@ defmodule MishkaCmsMigration.Html do
   @most_memory 256_000_000
   @most_marks 500_000
 
-  # Only for HTML the parser does not read.
-  @markup ~r/<!--.*?(?:-->|\z)|<(script|style|template|noscript|iframe|object)\b.*?(?:<\/\1\b[^>]*>|\z)|<[^>]*>?|\x00+/si
+  @typedoc """
+  Why HTML isn't read: it is larger than `most_bytes/0`, nests too deeply, has a tag with too many attributes, or is too much
+  for the parser.
+  """
+  @type reason :: :size | :depth | :attributes | :complex
 
   @doc """
-  `html`, to query or to walk.
+  `html`, to query or to walk, or why it isn't read.
 
-      iex> "<p>Blue</p> mugs" |> MishkaCmsMigration.Html.fragment() |> LazyHTML.to_tree()
+      iex> {:ok, fragment} = MishkaCmsMigration.Html.fragment("<p>Blue</p> mugs")
+      iex> LazyHTML.to_tree(fragment)
       [{"p", [], ["Blue"]}, " mugs"]
+      iex> "<div>" |> String.duplicate(5_000) |> MishkaCmsMigration.Html.fragment()
+      {:error, :depth}
   """
-  @spec fragment(String.t()) :: LazyHTML.t()
+  @spec fragment(String.t()) :: {:ok, LazyHTML.t()} | {:error, reason()}
   def fragment(html) do
-    case read(html) do
-      {:ok, fragment} -> fragment
-      :error -> html |> words() |> LazyHTML.from_fragment()
-    end
-  end
+    limits = limits()
 
-  @doc """
-  `html` as it is, or its words with no markup when it is over a limit.
-
-      iex> MishkaCmsMigration.Html.readable("<p>Blue</p>")
-      "<p>Blue</p>"
-      iex> MishkaCmsMigration.Html.readable(String.duplicate("<div>", 5_000) <> "Blue<script>x()</script>") |> String.trim()
-      "Blue"
-  """
-  @spec readable(String.t()) :: String.t()
-  def readable(html) do
-    case read(html) do
-      {:ok, _fragment} -> html
-      :error -> words(html)
-    end
-  end
-
-  defp words(html), do: Regex.replace(@markup, html, " ")
-
-  defp read(html) do
-    limits = Keyword.merge(@limits, Application.get_env(:mishka_cms_migration, __MODULE__, []))
-
-    case byte_size(html) <= limits[:most_bytes] and marks(html) <= @most_marks do
+    cond do
+      byte_size(html) > limits[:most_bytes] -> {:error, :size}
+      marks(html) > @most_marks -> {:error, :complex}
       true -> parsed(html, limits)
-      false -> :error
     end
   end
+
+  @doc "`html`, to query or to walk. Raises `MishkaCmsMigration.Html.Unread` when it isn't read."
+  @spec fragment!(String.t()) :: LazyHTML.t()
+  def fragment!(html) do
+    case fragment(html) do
+      {:ok, fragment} -> fragment
+      {:error, reason} -> raise Unread, reason: reason
+    end
+  end
+
+  @doc "How many bytes the HTML of one post or page may have."
+  @spec most_bytes() :: pos_integer()
+  def most_bytes, do: limits()[:most_bytes]
+
+  defp limits,
+    do: Keyword.merge(@limits, Application.get_env(:mishka_cms_migration, __MODULE__, []))
 
   defp marks(html), do: html |> :binary.matches(["<", <<0>>]) |> length()
 
@@ -80,6 +87,10 @@ defmodule MishkaCmsMigration.Html do
     options = Keyword.take(limits, [:max_depth, :max_attributes, :timeout])
     {:ok, LazyHTML.from_fragment(html, [{:max_memory, memory} | options])}
   rescue
-    RuntimeError -> :error
+    error in RuntimeError -> {:error, error |> Exception.message() |> limit()}
   end
+
+  defp limit("failed to parse html, elements nest deeper" <> _limit), do: :depth
+  defp limit("failed to parse html, a tag has more attributes" <> _limit), do: :attributes
+  defp limit(_other), do: :complex
 end

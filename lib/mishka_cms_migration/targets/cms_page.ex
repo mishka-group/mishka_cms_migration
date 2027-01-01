@@ -412,7 +412,7 @@ defmodule MishkaCmsMigration.Targets.CmsPage do
          |> Frames.playable(context)
          |> relinked(item.attrs["pages"], context)
          |> CmsMedia.relinked(item.attrs["media"], context)
-         |> Html.fragment()
+         |> Html.fragment!()
          |> LazyHTML.to_html()
          |> eex_free()) <>
         "</div>"

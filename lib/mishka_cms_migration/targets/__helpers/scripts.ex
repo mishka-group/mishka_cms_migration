@@ -65,7 +65,7 @@ defmodule MishkaCmsMigration.Targets.Helpers.Scripts do
   defp found(html),
     do:
       html
-      |> Html.fragment()
+      |> Html.fragment!()
       |> LazyHTML.to_tree()
       |> LazyHTML.Tree.postwalk([], &spotted/2)
       |> elem(1)
@@ -103,7 +103,7 @@ defmodule MishkaCmsMigration.Targets.Helpers.Scripts do
   defp stripped("import", html),
     do:
       html
-      |> Html.fragment()
+      |> Html.fragment!()
       |> LazyHTML.to_tree()
       |> LazyHTML.Tree.postwalk(&without/1)
       |> LazyHTML.Tree.to_html()

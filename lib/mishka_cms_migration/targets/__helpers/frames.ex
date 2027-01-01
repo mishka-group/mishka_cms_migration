@@ -90,7 +90,7 @@ defmodule MishkaCmsMigration.Targets.Helpers.Frames do
   defp players(html),
     do:
       html
-      |> Html.fragment()
+      |> Html.fragment!()
       |> LazyHTML.query("iframe[src]")
       |> LazyHTML.attribute("src")
       |> Enum.map(&origin/1)
@@ -159,7 +159,7 @@ defmodule MishkaCmsMigration.Targets.Helpers.Frames do
   defp left_out(unallowed, html),
     do:
       html
-      |> Html.fragment()
+      |> Html.fragment!()
       |> LazyHTML.to_tree()
       |> LazyHTML.Tree.postwalk(&kept(&1, unallowed))
       |> LazyHTML.Tree.to_html()
