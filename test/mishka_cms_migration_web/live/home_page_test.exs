@@ -632,6 +632,23 @@ defmodule MishkaCmsMigrationWeb.Live.HomePageTest do
     defp next!(view, params \\ %{"connection" => @connection}),
       do: view |> form("#{@modal} form", %{"form" => params}) |> render_submit()
 
+    test "a press beside the window closes it as its X does, which keeps the answers", %{
+      conn: conn,
+      site: site
+    } do
+      view = open!(conn, migration_admin!(site))
+      new_import!(view)
+      page = view |> render() |> LazyHTML.from_fragment()
+
+      attribute = fn selector, name ->
+        page |> LazyHTML.query(selector) |> LazyHTML.attribute(name)
+      end
+
+      assert [close] = attribute.("#{@modal} button[aria-label=close]", "phx-click")
+      assert close =~ "hide"
+      assert attribute.(@modal, "data-cancel") == [close]
+    end
+
     test "are a wizard: one step shown at a time, Next or Enter moves on, and only the review starts the run",
          %{conn: conn, site: site} do
       admin = migration_admin!(site)
