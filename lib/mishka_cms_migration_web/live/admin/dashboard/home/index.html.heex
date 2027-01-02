@@ -58,7 +58,10 @@ SPDX-License-Identifier: Apache-2.0
     </div>
   </div>
 
-  <.modal id="migration-run-form-modal">
+  <.modal
+    id="migration-run-form-modal"
+    request_close={MishkaCmsCore.CoreComponents.hide_modal("migration-run-form-modal")}
+  >
     <.live_component
       module={MishkaGervaz.Form.Web.Live}
       id={@form_id}

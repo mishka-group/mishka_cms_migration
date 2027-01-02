@@ -58,7 +58,10 @@ SPDX-License-Identifier: Apache-2.0
     list_path={path(@socket, MishkaCmsMigration.MigrationRun.items_path(@run))}
   />
 
-  <.modal id="migration-item-map-modal">
+  <.modal
+    id="migration-item-map-modal"
+    request_close={MishkaCmsCore.CoreComponents.hide_modal("migration-item-map-modal")}
+  >
     <.live_component
       module={MishkaGervaz.Form.Web.Live}
       id={MishkaGervaz.Resource.Info.Form.component_id(MishkaCmsMigration.MigrationItem)}
